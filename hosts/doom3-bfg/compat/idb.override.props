@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Doom 3 BFG tree: added to every project through /p:ForceImportAfterCppTargets (build.ps1). Build settings only:
+     - legacy_stdio_definitions.lib: DirectX SDK June 2010 libraries (DxErr.lib, x3daudio.lib) against the UCRT;
+     - /SAFESEH:NO for the same old libraries;
+     - warnings are not errors, multi-process compile. -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <MinimalRebuild>false</MinimalRebuild>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>%(AdditionalDependencies);legacy_stdio_definitions.lib</AdditionalDependencies>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+  </ItemDefinitionGroup>
+  <Target Name="IdbCompileOverrides" BeforeTargets="ClCompile">
+    <ItemGroup>
+      <ClCompile>
+        <TreatWarningAsError>false</TreatWarningAsError>
+      </ClCompile>
+    </ItemGroup>
+  </Target>
+</Project>

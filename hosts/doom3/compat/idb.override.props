@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Doom 3 GPL tree: added to every project of neo\doom.sln through /p:ForceImportAfterCppTargets (build.ps1).
+     Project files and sources of the tree are not changed; only build settings for VS2022+:
+     - compat\include first in the include path: DxErr.h (DirectX SDK June 2010, win_snd.cpp only includes it);
+     - compat lib folder (IdbCompatLib): an empty DxErr.lib for _DoomDLL.props, used only if the DirectX SDK is absent;
+     - legacy_stdio_definitions.lib: old static libraries of the tree (openal32.lib, eaxguid.lib) against the UCRT;
+     - /SAFESEH:NO: the same libraries have no safe exception handler tables;
+     - warnings are not errors, multi-process compile. -->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <MinimalRebuild>false</MinimalRebuild>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories);$(IdbCompatLib)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>%(AdditionalDependencies);legacy_stdio_definitions.lib</AdditionalDependencies>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+  </ItemDefinitionGroup>
+  <!-- include folders are also set per configuration on the items of doomdll.vcxproj: prepend ours to every item -->
+  <Target Name="IdbCompileOverrides" BeforeTargets="ClCompile">
+    <ItemGroup>
+      <ClCompile>
+        <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)include;%(ClCompile.AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+        <TreatWarningAsError>false</TreatWarningAsError>
+      </ClCompile>
+    </ItemGroup>
+  </Target>
+</Project>

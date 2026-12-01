@@ -1,0 +1,379 @@
+"""RenderEngine «idTech (museum)»: вьюпорт и F12 рисует настоящий рендер Doom 3 / BFG через хост (session.py)."""
+import os
+import time
+
+import blf
+import bpy
+import gpu
+import numpy as np
+from gpu_extras.presets import draw_texture_2d
+
+from . import client, coords, i18n, prefs, props, scene_sync
+from . import session as session_mod
+from .session import HostConfig, Session
+
+ENGINE_ID = "IDTECH_BRIDGE"
+ADDON_VERSION = "0.1.0"
+
+_session = None
+_texture = None
+_new_frame = False
+_sync = None             # SceneSync текущей сессии
+_sync_dirty = True
+_log_path = None
+
+
+def log(msg):
+    """Журнал аддона: runtime\\<экспонат>\\home\\idb_addon.log (и консоль Blender)."""
+    line = "%s %s" % (time.strftime("%H:%M:%S"), msg)
+    print("idTech:", line)
+    if _log_path:
+        try:
+            with open(_log_path, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except OSError:
+            pass
+
+
+session_mod.log = log
+
+
+# --- сессия ------------------------------------------------------------------------------------
+
+def build_config(context):
+    return build_config_for(context.scene, prefs.get(context))
+
+
+def build_config_for(scene, p):
+    s = scene.idb
+    cfg = HostConfig()
+    cfg.profile = s.profile
+    cfg.mode = p.mode
+    cfg.exe = p.exe_for(s.profile)
+    cfg.game_root = p.game_for(s.profile)
+    cfg.home = session_mod.default_home(cfg.exe)
+    cfg.port = p.port
+    cfg.renderer = s.renderer if s.renderer in session_mod.RENDERERS.get(s.profile, ()) else \
+        session_mod.RENDERERS.get(s.profile, ("best",))[0]
+    cfg.map = s.map if s.stage == "MAP" else ""
+    r = scene.render
+    cfg.width = max(640, int(r.resolution_x * r.resolution_percentage / 100))
+    cfg.height = max(480, int(r.resolution_y * r.resolution_percentage / 100))
+    cfg.show_window = p.show_window
+    cfg.readback = 1 if p.readback == "BACK" else 0
+    cfg.extra_args = p.extra_args
+    return cfg
+
+
+def _frame_ready():
+    global _new_frame
+    _new_frame = True
+
+
+def session(context, start=True):
+    return session_for(build_config(context), start)
+
+
+def session_for(cfg, start=True):
+    """Сессия под настройки cfg: другой экспонат/игра — перезапуск хоста; карта и рендер — на лету."""
+    global _session, _sync, _sync_dirty, _log_path
+    if cfg.home:
+        _log_path = os.path.join(cfg.home, "idb_addon.log")
+    if _session is not None and _session.cfg.key() != cfg.key():
+        log("перезапуск хоста: %r -> %r" % (_session.cfg.key(), cfg.key()))
+        stop_session()
+    if _session is None and start:
+        if cfg.home:
+            os.makedirs(cfg.home, exist_ok=True)
+        log("аддон %s: запуск %s (%s), рендер %s, карта %r, игра %s" % (
+            ADDON_VERSION, cfg.exe, cfg.profile, cfg.renderer, cfg.map, cfg.game_root))
+        _sync = scene_sync.SceneSync(cfg.home)
+        _sync_dirty = True
+        _session = Session(cfg)
+        _session.on_frame = _frame_ready
+        _session.start()
+    elif _session is not None:
+        if cfg.map != _session.cfg.map:
+            _session.set_map(cfg.map)
+            _sync_dirty = True
+        if cfg.renderer != _session.cfg.renderer and cfg.profile == "doom3":
+            _session.set_renderer(cfg.renderer)
+    return _session
+
+
+def current_session():
+    return _session
+
+
+_dirty_full = True
+_dirty_geom = set()
+_dirty_other = True
+
+
+def mark_updates(depsgraph):
+    """Что поменялось по depsgraph.updates: перемещение — только матрицы, правка меша — только этот объект."""
+    global _dirty_full, _sync_dirty, _dirty_other
+    _sync_dirty = True
+    for u in depsgraph.updates:
+        idt = u.id
+        if isinstance(idt, bpy.types.Light):
+            continue
+        if isinstance(idt, bpy.types.Object):
+            if idt.type == "LIGHT":
+                continue
+            _dirty_other = True
+            if u.is_updated_geometry:
+                _dirty_geom.add(idt.name)
+            continue
+        if isinstance(idt, (bpy.types.Scene, bpy.types.ViewLayer)):
+            continue
+        _dirty_other = True
+        if isinstance(idt, bpy.types.Mesh):
+            orig = idt.original
+            _dirty_geom.update(o.name for o in depsgraph.objects if o.type == "MESH" and o.data.original == orig)
+        elif isinstance(idt, (bpy.types.Material, bpy.types.Image, bpy.types.NodeTree, bpy.types.World)):
+            _dirty_full = True
+
+
+def _configure_sync(scene):
+    s = scene.idb
+    _sync.units = float(s.units_per_meter)
+    _sync.flip_normal_y = bool(s.flip_normal_y)
+    _sync.world_ambient = float(s.world_ambient) if s.use_world_ambient else 0.0
+
+
+def sync_scene(depsgraph, force=False):
+    """Отправить сцену хосту. Только когда хост готов. force — полная перепроверка (F12)."""
+    global _sync_dirty, _dirty_full, _dirty_other
+    sess = _session
+    if sess is None or sess.state != Session.READY or _sync is None or not sess.cli:
+        return False
+    if not (force or _sync_dirty):
+        return False
+    scene = depsgraph.scene
+    units_before = _sync.units
+    _configure_sync(scene)
+    if _sync.units != units_before:
+        _dirty_full = True
+    dirty = None if (force or _dirty_full or not _sync.objects) else set(_dirty_geom)
+    n_obj = sum(1 for o in depsgraph.objects if o.type != "LIGHT")
+    if dirty is not None and not dirty and not _dirty_other and n_obj == _sync.n_obj:
+        _sync.sync_lights(sess.cli, depsgraph)
+    else:
+        _sync.sync(sess.cli, depsgraph, dirty=dirty)
+        _sync.n_obj = n_obj
+    _sync_dirty = False
+    _dirty_full = False
+    _dirty_other = False
+    _dirty_geom.clear()
+    return True
+
+
+def stop_session():
+    global _session, _texture
+    if _session is not None:
+        _session.stop()
+    _session = None
+    _texture = None
+
+
+def on_settings_changed(context):
+    global _sync_dirty, _dirty_full
+    _sync_dirty = True
+    _dirty_full = True
+    if _session is not None:
+        session(context, start=False)
+        _session.invalidate()
+    _tag_redraw()
+
+
+def _tag_redraw():
+    wm = bpy.context.window_manager
+    if not wm:
+        return
+    for win in wm.windows:
+        for area in win.screen.areas:
+            if area.type in ("VIEW_3D", "PROPERTIES"):
+                area.tag_redraw()
+
+
+def _timer():
+    global _new_frame
+    s = _session
+    if s is not None and (_new_frame or s.state != Session.READY):
+        _new_frame = False
+        _tag_redraw()
+    return 1.0 / 30.0 if s is not None else 0.25
+
+
+def scene_env(scene):
+    """Время материалов: кадр таймлайна Blender (анимированные материалы идут вместе с ним) или часы движка."""
+    s = scene.idb
+    if s.time_source == "ENGINE":
+        return {"time": -1}
+    fps = scene.render.fps / (scene.render.fps_base or 1.0)
+    return {"time": round(scene.frame_current / max(fps, 1.0), 4)}
+
+
+# --- движок ------------------------------------------------------------------------------------
+
+class IDB_RenderEngine(bpy.types.RenderEngine):
+    bl_idname = ENGINE_ID
+    bl_label = "idTech (museum)"
+    bl_use_preview = False
+    bl_use_postprocess = False
+    bl_use_eevee_viewport = False
+
+    def render(self, depsgraph):
+        scene = depsgraph.scene
+        s = scene.idb
+        r = scene.render
+        w = int(r.resolution_x * r.resolution_percentage / 100)
+        h = int(r.resolution_y * r.resolution_percentage / 100)
+        cam_ob = scene.camera
+        if cam_ob is None:
+            self.report({"ERROR"}, i18n.tr("The scene has no camera"))
+            return
+        if s.stage == "MAP" and not s.map:
+            self.report({"ERROR"}, i18n.tr("idTech: no map selected (Render > idTech > Map)"))
+            return
+        try:
+            p = bpy.context.preferences.addons[prefs.ADDON_ID].preferences
+        except (AttributeError, KeyError):
+            self.report({"ERROR"}, i18n.tr("idTech: add-on preferences not found"))
+            return
+        try:
+            cfg = build_config_for(scene, p)
+            sess = session_for(cfg)
+        except Exception as e:    # noqa: BLE001
+            self.report({"ERROR"}, i18n.tr("idTech: %s", i18n.err(e)))
+            return
+        log("F12: экспонат %s, рендер %s, карта %r, состояние %s" % (cfg.profile, cfg.renderer, cfg.map, sess.state))
+        while not (sess.state == Session.READY and sess.loaded_map == cfg.map) and \
+                sess.state not in (Session.ERROR, Session.STOPPED):
+            if self.test_break():
+                return
+            self.update_stats("", i18n.tr("idTech: %s", i18n.session_text(sess)))
+            time.sleep(0.2)
+        if sess.state != Session.READY:
+            self.report({"ERROR"}, i18n.tr("idTech: %s", i18n.session_text(sess) if sess.message else i18n.tr("the host failed to start")))
+            return
+        proj = cam_ob.calc_matrix_camera(depsgraph, x=w, y=h, scale_x=r.pixel_aspect_x, scale_y=r.pixel_aspect_y)
+        cam = coords.camera_from_view(cam_ob.matrix_world.inverted(), proj, cam_ob.data.clip_start, s.units_per_meter)
+        if cam is None:
+            self.report({"ERROR"}, i18n.tr("Orthographic camera: idTech renders perspective only"))
+            return
+        self.update_stats("", i18n.tr("idTech: scene…"))
+        try:
+            sync_scene(depsgraph, force=True)
+        except Exception as e:    # noqa: BLE001
+            log("F12: ошибка отправки сцены: %s" % e)
+            self.report({"ERROR"}, i18n.tr("idTech: sending the scene: %s", i18n.err(e)))
+            return
+        self.update_stats("", i18n.tr("idTech: rendering %dx%d…", w, h))
+        try:
+            fw, fh, data = sess.render_still(w, h, cam, settle=s.settle_final, gamma=s.gamma, env=scene_env(scene))
+        except Exception as e:    # noqa: BLE001
+            self.report({"ERROR"}, i18n.tr("idTech: %s", i18n.err(e)))
+            return
+        px = np.frombuffer(data, np.float32)
+        if (fw, fh) != (w, h):
+            self.report({"WARNING"}, i18n.tr("idTech: the engine returned a %dx%d frame instead of %dx%d", fw, fh, w, h))
+        result = self.begin_result(0, 0, fw, fh)
+        result.layers[0].passes["Combined"].rect.foreach_set(px)
+        self.end_result(result)
+
+    def view_update(self, context, depsgraph):
+        session(context)
+        mark_updates(depsgraph)
+        try:
+            if sync_scene(depsgraph) and _session is not None:
+                _session.invalidate()
+        except Exception as e:    # noqa: BLE001
+            log("отправка сцены: %s" % e)
+
+    def view_draw(self, context, depsgraph):
+        global _texture
+        region, rv3d, space = context.region, context.region_data, context.space_data
+        s = context.scene.idb
+        sess = session(context)
+
+        cam = coords.camera_from_view(rv3d.view_matrix, rv3d.window_matrix, space.clip_start, s.units_per_meter)
+        if cam is not None and rv3d.view_perspective == "CAMERA" and context.scene.camera:
+            cam["znear"] = max(0.1, min(64.0, context.scene.camera.data.clip_start * s.units_per_meter))
+        if sess.state == Session.READY:
+            try:
+                if sync_scene(depsgraph):
+                    sess.invalidate()
+            except Exception as e:    # noqa: BLE001
+                log("отправка сцены: %s" % e)
+            if cam is not None:
+                w = max(16, int(region.width * s.viewport_scale))
+                h = max(16, int(region.height * s.viewport_scale))
+                sess.request_view(w, h, cam, settle=1, gamma=s.gamma, env=scene_env(context.scene))
+            props.set_host_lists(sess.info)
+
+        f = sess.poll_frame()
+        if f is not None:
+            fw, fh, mv = f
+            try:
+                buf = gpu.types.Buffer("FLOAT", fw * fh * 4, mv)
+                _texture = gpu.types.GPUTexture((fw, fh), format="RGBA32F", data=buf)
+                del buf
+            finally:
+                del mv
+                sess.release_frame()
+
+        if _texture is not None:
+            gpu.state.blend_set("NONE")
+            self.bind_display_space_shader(context.scene)
+            draw_texture_2d(_texture, (0, 0), region.width, region.height)
+            self.unbind_display_space_shader()
+
+        text = None
+        if sess.state != Session.READY:
+            text = i18n.tr("idTech: %s", i18n.session_text(sess))
+        elif cam is None:
+            text = i18n.tr("idTech: orthographic view is not supported")
+        if text:
+            _draw_text(text, region)
+
+
+def _draw_text(text, region):
+    font = 0
+    blf.size(font, 14 * bpy.context.preferences.system.ui_scale)
+    blf.color(font, 1, 1, 1, 1)
+    blf.enable(font, blf.SHADOW)
+    blf.shadow(font, 3, 0, 0, 0, 0.8)
+    blf.position(font, 16, region.height - 60, 0)
+    blf.draw(font, text)
+    blf.disable(font, blf.SHADOW)
+
+
+_COMPAT_PANELS = ("RENDER_PT_format", "RENDER_PT_frame_range", "RENDER_PT_output", "RENDER_PT_color_management",
+                  "DATA_PT_camera", "DATA_PT_lens", "DATA_PT_camera_display",
+                  "DATA_PT_context_light", "DATA_PT_EEVEE_light", "DATA_PT_EEVEE_light_distance",
+                  "DATA_PT_EEVEE_light_shadow", "DATA_PT_spot", "DATA_PT_custom_props_light",
+                  "WORLD_PT_context_world", "EEVEE_WORLD_PT_surface")
+
+
+def register():
+    import atexit
+    atexit.register(stop_session)
+    bpy.utils.register_class(IDB_RenderEngine)
+    for name in _COMPAT_PANELS:
+        cls = getattr(bpy.types, name, None)
+        if cls is not None and hasattr(cls, "COMPAT_ENGINES"):
+            cls.COMPAT_ENGINES.add(ENGINE_ID)
+    bpy.app.timers.register(_timer, persistent=True)
+
+
+def unregister():
+    if bpy.app.timers.is_registered(_timer):
+        bpy.app.timers.unregister(_timer)
+    stop_session()
+    for name in _COMPAT_PANELS:
+        cls = getattr(bpy.types, name, None)
+        if cls is not None and hasattr(cls, "COMPAT_ENGINES"):
+            cls.COMPAT_ENGINES.discard(ENGINE_ID)
+    bpy.utils.unregister_class(IDB_RenderEngine)

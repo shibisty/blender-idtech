@@ -1,0 +1,17 @@
+schema_version = "1.0.0"
+
+id = "idtech_bridge"
+version = "0.1.0"
+name = "idTech Bridge"
+tagline = "Viewport and render through original idTech 4 renderers"
+maintainer = "xray-1.7"
+type = "add-on"
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+platforms = ["windows-x64"]
+
+[permissions]
+network = "Local TCP connection to the idTech host process (127.0.0.1)"
+files = "Launch the idTech host, write scene textures and logs next to it"

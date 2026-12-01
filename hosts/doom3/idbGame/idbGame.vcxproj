@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  IDB bridge for Doom 3 (GPL release): gamex86.dll that replaces the game module.
+  Built by hosts\doom3\build.ps1 after the tree's own idLib (same Release|Win32 settings as the original Game project:
+  /MT, MultiByte, _USE_32BIT_TIME_T). Properties passed by the script:
+    IdbNeo  - museum\doom3\neo (headers, ..\build\Win32\Release\idLib.lib)
+    IdbOut  - output folder
+-->
+<Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{7D1C6E2A-3B5F-4C8E-9A61-1D3B0E5F7A20}</ProjectGuid>
+    <RootNamespace>idbGame</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <IdbNeo Condition="'$(IdbNeo)' == ''">$(MSBuildThisFileDirectory)..\..\..\museum\doom3\neo</IdbNeo>
+    <IdbNeoDir>$([MSBuild]::EnsureTrailingSlash('$(IdbNeo)'))</IdbNeoDir>
+    <IdbOut Condition="'$(IdbOut)' == ''">$(IdbNeoDir)..\build\Win32\Release\idb</IdbOut>
+    <IdbOutDir>$([MSBuild]::EnsureTrailingSlash('$(IdbOut)'))</IdbOutDir>
+    <OutDir>$(IdbOutDir)</OutDir>
+    <IntDir>$(IdbNeoDir)..\build\Win32\Release\intermediate\idbGame\</IntDir>
+    <TargetName>gamex86</TargetName>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(IdbNeoDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;_CRT_SECURE_NO_DEPRECATE;_CRT_NONSTDC_NO_DEPRECATE;_USE_32BIT_TIME_T;NDEBUG;__DOOM__;_D3SDK;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization>MaxSpeed</Optimization>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <RuntimeTypeInfo>true</RuntimeTypeInfo>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>Level3</WarningLevel>
+      <DisableSpecificWarnings>4100;4244;4996;4267;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <ModuleDefinitionFile>$(MSBuildThisFileDirectory)game.def</ModuleDefinitionFile>
+      <AdditionalLibraryDirectories>$(IdbNeoDir)..\build\Win32\Release\;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <!-- as _Release.props of the tree: idLib objects were compiled with the MFC headers (tools build) -->
+      <AdditionalDependencies>nafxcw.lib;libcmt.lib;idLib.lib;opengl32.lib;ws2_32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <IgnoreSpecificDefaultLibraries>nafxcw.lib;libcmt.lib;%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="idb_game.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\..\common\idb_bridge.cpp">
+      <FileType>CppHeader</FileType>
+    </ClInclude>
+    <ClInclude Include="..\..\common\idb_frame_shm.h" />
+    <ClInclude Include="..\..\common\idb_json.h" />
+    <ClInclude Include="..\..\common\idb_proto.h" />
+    <ClInclude Include="..\..\common\idb_server.h" />
+    <None Include="game.def" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

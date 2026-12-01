@@ -1,0 +1,8 @@
+[submodule "museum/doom3"]
+	path = museum/doom3
+	url = https://github.com/id-Software/DOOM-3
+	shallow = true
+[submodule "museum/doom3-bfg"]
+	path = museum/doom3-bfg
+	url = https://github.com/id-Software/DOOM-3-BFG
+	shallow = true

@@ -1,0 +1,424 @@
+"""Сцена Blender -> хост idTech: меши (IDBM из памяти), материалы (текст .mtr + текстуры TGA), лампы, солнце, мир.
+
+Вызывается из главного потока (вьюпорт) и из потока рендера (F12) — оба с depsgraph.
+
+Материалы и текстуры адресуются содержимым: idb/m_<хэш текста>, textures/idb/i_<хэш пикселей>. Изменённый
+материал получает новое имя, поэтому движку не нужно перечитывать старый.
+"""
+import hashlib
+import math
+import os
+import threading
+import time
+import zlib
+
+import mathutils
+import numpy as np
+
+from . import coords, idtech_formats as fmt
+
+DEFAULT_MATERIAL_COLOR = (0.8, 0.8, 0.8)
+
+
+def _oid(name):
+    return zlib.crc32(name.encode("utf-8")) & 0x7FFFFFFF
+
+
+def _socket_image(sock, depth=0):
+    """Картинка, подключённая к сокету (через Normal Map, Separate, Mix и т.п. — первая найденная по связям)."""
+    if sock is None or not sock.is_linked or depth > 6:
+        return None
+    node = sock.links[0].from_node
+    if node.type == "TEX_IMAGE":
+        return node.image if node.image is not None and node.image.size[0] > 0 else None
+    for inp in node.inputs:
+        img = _socket_image(inp, depth + 1)
+        if img is not None:
+            return img
+    return None
+
+
+def _input(node, *names):
+    for n in names:
+        s = node.inputs.get(n)
+        if s is not None:
+            return s
+    return None
+
+
+class SceneSync:
+    def __init__(self, home, units=coords.UNITS_PER_METER):
+        self.home = home                # fs_savepath хоста: картинки пишутся в home/base/textures/idb
+        self.units = float(units)
+        self.lock = threading.Lock()    # F12 (поток рендера) и вьюпорт (главный поток) не синхронизируют вместе
+        self.objects = {}               # oid -> (geom_hash, xform)
+        self.lights = {}                # lid -> params
+        self.materials = set()          # отправленные имена материалов
+        self.images = {}                # (имя, путь, размер) -> имя картинки
+        self.n_obj = -1
+        self.light_inst = set()
+        self.ambient = None
+        self.flip_normal_y = True
+        self.world_ambient = 0.0        # множитель цвета мира для ambient (0 — без него)
+        self.t_tex = 0.0
+        self._bounds = None
+        self._sun = None
+        self._lights_frame = {}
+        self._pending_materials = []
+
+    # --- картинки ------------------------------------------------------------------------------
+
+    def _image_path(self, name):
+        return os.path.join(self.home, "base", *name.split("/")) + ".tga"
+
+    def _image(self, img, kind="i", flip_green=False):
+        key = (img.name, img.filepath_raw, tuple(img.size), kind, flip_green)
+        if not img.is_dirty and key in self.images:
+            return self.images[key]
+        t0 = time.perf_counter()
+        w, h = img.size
+        px = np.empty(w * h * 4, np.float32)
+        img.pixels.foreach_get(px)
+        px = (np.clip(px, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)     # снизу вверх — как TGA с началом внизу
+        if flip_green:
+            px = px.reshape(-1, 4)
+            px[:, 1] = 255 - px[:, 1]
+            px = px.reshape(-1)
+        data = px.tobytes()
+        name = "textures/idb/%s_%s" % (kind, hashlib.sha1(data + struct_size(w, h)).hexdigest()[:16])
+        path = self._image_path(name)
+        if not os.path.isfile(path):
+            fmt.write_tga(path, w, h, data)
+        self.images[key] = name
+        self.t_tex += time.perf_counter() - t0
+        return name
+
+    # --- материалы -----------------------------------------------------------------------------
+
+    def material_for(self, mat):
+        """Имя материала движка для материала Blender; новый текст уходит в _pending_materials."""
+        if mat is not None:
+            own = mat.get("idtech_material")                      # материал игры, напр. textures/base_wall/lfwall13f3
+            if own:
+                return str(own)
+        text = self._material_text(mat)
+        name = "idb/m_" + hashlib.sha1(text.encode("ascii", "replace")).hexdigest()[:16]
+        if name not in self.materials:
+            self._pending_materials.append((name, text))
+            self.materials.add(name)
+        return name
+
+    def _material_text(self, mat):
+        if mat is None:
+            return fmt.material_text(color=DEFAULT_MATERIAL_COLOR, spec=(0.1, 0.1, 0.1))
+        color = tuple(mat.diffuse_color[:3])
+        diffuse = bump = specular = emission = None
+        spec_level, rough = 0.5, 0.5
+        emit_color, emit_strength = (0.0, 0.0, 0.0), 0.0
+        alpha_test = None
+        bsdf = None
+        if mat.use_nodes and mat.node_tree:
+            bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if bsdf is None:
+                img_node = next((n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE" and n.image is not None), None)
+                if img_node is not None and img_node.image.size[0] > 0:
+                    diffuse = self._image(img_node.image)
+                    color = (1.0, 1.0, 1.0)
+        if bsdf is not None:
+            base = _input(bsdf, "Base Color")
+            img = _socket_image(base)
+            if img is not None:
+                diffuse = self._image(img)
+                color = (1.0, 1.0, 1.0)
+            elif base is not None:
+                color = tuple(base.default_value[:3])
+            nimg = _socket_image(_input(bsdf, "Normal"))
+            if nimg is not None:
+                bump = self._image(nimg, "n", flip_green=self.flip_normal_y)
+            s = _input(bsdf, "Specular IOR Level", "Specular")
+            if s is not None:
+                simg = _socket_image(s)
+                if simg is not None:
+                    specular = self._image(simg, "s")
+                else:
+                    spec_level = float(s.default_value)
+            r = _input(bsdf, "Roughness")
+            if r is not None and not r.is_linked:
+                rough = float(r.default_value)
+            a = _input(bsdf, "Alpha")
+            if a is not None and (a.is_linked or float(a.default_value) < 1.0):
+                alpha_test = 0.5
+            ec = _input(bsdf, "Emission Color", "Emission")
+            es = _input(bsdf, "Emission Strength")
+            emit_strength = float(es.default_value) if es is not None else 1.0
+            if ec is not None and emit_strength > 0.0:
+                eimg = _socket_image(ec)
+                if eimg is not None:
+                    emission = self._image(eimg, "e")
+                    emit_color = (emit_strength,) * 3
+                else:
+                    emit_color = tuple(float(c) * emit_strength for c in ec.default_value[:3])
+        k = max(0.0, min(1.0, spec_level * (1.0 - rough)))
+        spec = (1.0, 1.0, 1.0) if specular else (k, k, k)
+        two_sided = not getattr(mat, "use_backface_culling", False)
+        return fmt.material_text(diffuse=diffuse, color=color, bump=bump, specular=specular, spec=spec,
+                                 alpha_test=alpha_test, two_sided=two_sided and alpha_test is not None,
+                                 emission=emission, emission_color=emit_color)
+
+    def _flush_materials(self, cli):
+        reqs = [("material.put", text.encode("ascii", "replace"), {"name": name})
+                for name, text in self._pending_materials]
+        self._pending_materials = []
+        return cli.pipeline(reqs, timeout=300.0) if reqs else []
+
+    # --- меши ----------------------------------------------------------------------------------
+
+    def _mesh_surfaces(self, ob, scale):
+        """Поверхности объекта в единицах Doom с запечённым масштабом: [(материал, verts, indexes)]."""
+        me = ob.to_mesh()
+        try:
+            me.calc_loop_triangles()
+            nt = len(me.loop_triangles)
+            if nt == 0:
+                return []
+            nl = len(me.loops)
+            vco = np.empty(len(me.vertices) * 3, np.float32)
+            me.vertices.foreach_get("co", vco)
+            lv = np.empty(nl, np.int32)
+            me.loops.foreach_get("vertex_index", lv)
+            pos = vco.reshape(-1, 3)[lv]
+            nrm = np.empty(nl * 3, np.float32)
+            me.corner_normals.foreach_get("vector", nrm)
+            nrm = nrm.reshape(-1, 3)
+            uv = np.zeros((nl, 2), np.float32)
+            if me.uv_layers.active:
+                t = np.empty(nl * 2, np.float32)
+                me.uv_layers.active.data.foreach_get("uv", t)
+                uv = t.reshape(-1, 2)
+            tl = np.empty(nt * 3, np.int32)
+            me.loop_triangles.foreach_get("loops", tl)
+            # Doom: лицевая сторона — по часовой стрелке (как ASE: Model_ase.cpp меняет вершины 1 и 2)
+            tl = tl.reshape(-1, 3)[:, [0, 2, 1]]
+            sc = np.array(scale, np.float32) * self.units
+            if scale[0] * scale[1] * scale[2] < 0.0:
+                tl = tl[:, [0, 2, 1]]                               # зеркальный масштаб в вершинах — обход обратно
+            tm = np.empty(nt, np.int32)
+            me.loop_triangles.foreach_get("material_index", tm)
+
+            n = nrm / np.where(sc == 0.0, 1.0, sc)
+            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+            # st: t сверху вниз (как ASE: 1 - v)
+            vx = np.concatenate([pos * sc, np.stack([uv[:, 0], 1.0 - uv[:, 1]], axis=1), n], axis=1).astype(np.float32)
+            out = []
+            mats = ob.material_slots
+            for mi in np.unique(tm):
+                corners = tl[tm == mi].reshape(-1)
+                mat = mats[mi].material if mi < len(mats) else None
+                t0 = time.perf_counter()
+                name = self.material_for(mat)
+                self.t_tex += time.perf_counter() - t0
+                for v, i in fmt.split_surface(vx, corners):
+                    out.append((name, v, i))
+            return out
+        finally:
+            ob.to_mesh_clear()
+
+    # --- синхронизация -------------------------------------------------------------------------
+
+    def sync(self, cli, depsgraph, dirty=None):
+        with self.lock:
+            return self._sync(cli, depsgraph, dirty)
+
+    def _sync(self, cli, depsgraph, dirty=None):
+        """Отправить изменившееся. dirty: None — перепроверить геометрию всех объектов; иначе имена объектов
+        с изменённой геометрией/материалом, остальным — только матрица, если она поменялась."""
+        from .engine import log
+        t_all = time.perf_counter()
+        self.t_tex = 0.0
+        t_mesh = 0.0
+        seen, seen_l = set(), set()
+        self._sun = None
+        self._bounds = None
+        puts, by_mesh = [], {}
+        tris = 0
+        for inst in depsgraph.object_instances:
+            ob = inst.object
+            key = ("%s/%s/%d" % (inst.parent.name if inst.parent else "", ob.name, inst.random_id)
+                   if inst.is_instance else ob.name)
+            if ob.type == "LIGHT":
+                lid = _oid(key)
+                seen_l.add(lid)
+                if inst.is_instance:
+                    self.light_inst.add(lid)
+                self._collect_light(lid, ob, inst.matrix_world)
+                continue
+            if ob.type not in ("MESH", "CURVE", "SURFACE", "META", "FONT"):
+                continue
+            oid = _oid(key)
+            seen.add(oid)
+            mw = inst.matrix_world
+            self._grow_bounds(ob, mw)
+            loc, rot, sv = mw.decompose()
+            scl = (round(float(sv.x), 6), round(float(sv.y), 6), round(float(sv.z), 6))
+            xform = (coords.vec(loc, self.units), coords.axis(rot.to_matrix()), scl,
+                     1 if getattr(ob, "visible_shadow", True) else 0)
+            old = self.objects.get(oid)
+            if dirty is not None and old is not None and ob.name not in dirty and old[1][2] == scl:
+                if old[1] != xform:
+                    cli.send("object.xform", oid=oid, origin=xform[0], axis=xform[1])
+                    self.objects[oid] = (old[0], xform)
+                continue
+            mkey = (ob.data.as_pointer(), scl) if ob.type == "MESH" and not ob.modifiers else None
+            if mkey is not None and mkey in by_mesh:
+                data, h = by_mesh[mkey]
+            else:
+                t0 = time.perf_counter()
+                surfs = self._mesh_surfaces(ob, scl)
+                t_mesh += time.perf_counter() - t0
+                data = fmt.mesh(surfs) if surfs else None
+                h = hashlib.sha1(data).digest() if data else None
+                tris += sum(len(s[2]) for s in surfs) // 3
+                if mkey is not None:
+                    by_mesh[mkey] = (data, h)
+            if data is None:
+                continue
+            if old is None or old[0] != h or old[1][3] != xform[3]:
+                puts.append(("object.put", data, {"oid": oid, "origin": xform[0], "axis": xform[1], "shadow": xform[3]}))
+                self.objects[oid] = (h, xform)
+            elif old[1] != xform:
+                cli.send("object.xform", oid=oid, origin=xform[0], axis=xform[1])
+                self.objects[oid] = (h, xform)
+        t_send = time.perf_counter()
+        errors = self._flush_materials(cli)
+        if puts:
+            errors += cli.pipeline(puts, timeout=600.0)
+        for e in errors[:5]:
+            log("хост: %s" % e)
+        for oid in [o for o in self.objects if o not in seen]:
+            cli.send("object.remove", oid=oid)
+            del self.objects[oid]
+        self._send_lights(cli, seen_l)
+        self._send_world(cli, depsgraph.scene)
+        t_end = time.perf_counter()
+        if puts or t_end - t_all > 1.0:
+            log("sync: объектов %d (отправлено %d, мешей %d, треугольников %d, %.1f МБ); меши %.1f с (картинки %.1f с), "
+                "хост %.1f с, всего %.1f с" % (len(seen), len(puts), len(by_mesh), tris,
+                                               sum(len(p[1]) for p in puts) / 1048576.0, t_mesh - self.t_tex, self.t_tex,
+                                               t_end - t_send, t_end - t_all))
+        return len(puts)
+
+    def sync_lights(self, cli, depsgraph):
+        """Быстрый проход, когда поменялись только лампы."""
+        with self.lock:
+            self._sun = None
+            seen = set()
+            for ob in depsgraph.objects:
+                if ob.type != "LIGHT":
+                    continue
+                lid = _oid(ob.name)
+                seen.add(lid)
+                self._collect_light(lid, ob, ob.matrix_world)
+            self._send_lights(cli, seen | self.light_inst)
+
+    # --- лампы ---------------------------------------------------------------------------------
+
+    def _grow_bounds(self, ob, mw):
+        try:
+            pts = [mw @ mathutils.Vector(c) for c in ob.bound_box]
+        except (AttributeError, TypeError):
+            return
+        lo = [min(p[i] for p in pts) for i in range(3)]
+        hi = [max(p[i] for p in pts) for i in range(3)]
+        if self._bounds is None:
+            self._bounds = [lo, hi]
+        else:
+            b = self._bounds
+            self._bounds = [[min(b[0][i], lo[i]) for i in range(3)], [max(b[1][i], hi[i]) for i in range(3)]]
+
+    def scene_box(self):
+        """(центр, полуразмеры) сцены в единицах Doom, с запасом: коробка солнца и ambient."""
+        if self._bounds is None:
+            lo, hi = [-10.0] * 3, [10.0] * 3
+        else:
+            lo, hi = self._bounds
+        c = [(lo[i] + hi[i]) * 0.5 for i in range(3)]
+        e = [max((hi[i] - lo[i]) * 0.5 + 2.0, 4.0) for i in range(3)]
+        return coords.vec(c, self.units), [x * self.units for x in e]
+
+    def _collect_light(self, lid, ob, mw):
+        L = ob.data
+        if L.type == "SUN":
+            if self._sun is None:                                   # первое видимое солнце сцены
+                k = min(float(L.energy) / 4.0, 4.0)
+                self._sun = {"dir": coords.direction(mw.to_3x3() @ mathutils.Vector((0, 0, -1))),
+                             "color": [float(c) * k for c in L.color], "shadows": 1 if L.use_shadow else 0}
+            return
+        if L.type not in ("POINT", "SPOT", "AREA"):
+            return
+        energy = float(L.energy)
+        k = min(energy / 1000.0, 8.0)
+        rng = (float(L.cutoff_distance) if getattr(L, "use_custom_distance", False)
+               else 4.0 * math.sqrt(max(energy, 1.0) / 100.0)) * self.units
+        p = {"type": "point", "origin": coords.vec(mw.translation, self.units),
+             "color": [float(c) * k for c in L.color], "shadows": 1 if L.use_shadow else 0, "specular": 1}
+        if L.type == "SPOT":
+            m3 = mw.to_3x3().normalized()
+            d = m3 @ mathutils.Vector((0, 0, -1))
+            r = m3 @ mathutils.Vector((1, 0, 0))
+            u = m3 @ mathutils.Vector((0, 1, 0))
+            t = math.tan(min(float(L.spot_size), math.radians(179.0)) * 0.5) * rng
+            p.update(type="spot", target=[float(x) * rng for x in d], right=[float(x) * t for x in r],
+                     up=[float(x) * t for x in u])
+        else:
+            p["radius"] = [rng, rng, rng]
+        tex = L.get("idtech_texture") if hasattr(L, "get") else None
+        if tex:
+            p["texture"] = str(tex)                                 # проекция света игры, напр. lights/round
+        self._lights_frame[lid] = p
+
+    def _send_lights(self, cli, seen):
+        frame = self._lights_frame
+        self._lights_frame = {}
+        for lid, p in frame.items():
+            if self.lights.get(lid) != p:
+                cli.send("light.put", lid=lid, **p)
+                self.lights[lid] = p
+        sun_lid = _oid("<sun>")
+        if self._sun is not None:
+            center, ext = self.scene_box()
+            d = self._sun["dir"]
+            far = max(ext) * 4.0
+            p = {"type": "sun", "origin": center, "radius": ext, "center": [-d[0] * far, -d[1] * far, -d[2] * far],
+                 "color": self._sun["color"], "shadows": self._sun["shadows"], "specular": 1}
+            if self.lights.get(sun_lid) != p:
+                cli.send("light.put", lid=sun_lid, **p)
+                self.lights[sun_lid] = p
+            seen = set(seen) | {sun_lid}
+        for lid in [l for l in self.lights if l not in seen and l not in frame]:
+            cli.send("light.remove", lid=lid)
+            del self.lights[lid]
+
+    def _send_world(self, cli, scene):
+        """Цвет мира Blender -> ambient-свет на всю сцену (у Doom 3 нет неба, освещающего сцену)."""
+        color = [0.0, 0.0, 0.0]
+        w = scene.world
+        if w is not None and self.world_ambient > 0.0:
+            c, s = tuple(w.color), 1.0
+            if w.use_nodes and w.node_tree:
+                bg = next((n for n in w.node_tree.nodes if n.type == "BACKGROUND"), None)
+                if bg is not None:
+                    ci, si = bg.inputs.get("Color"), bg.inputs.get("Strength")
+                    if ci is not None and not ci.is_linked:
+                        c = tuple(ci.default_value[:3])
+                    if si is not None:
+                        s = float(si.default_value)
+            color = [float(x) * s * self.world_ambient for x in c[:3]]
+        center, ext = self.scene_box()
+        amb = {"color": color, "origin": center, "radius": ext}
+        if amb != self.ambient:
+            cli.send("ambient", **amb)
+            self.ambient = amb
+
+
+def struct_size(w, h):
+    return ("%dx%d" % (w, h)).encode("ascii")

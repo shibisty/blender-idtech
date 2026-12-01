@@ -1,0 +1,15 @@
+diff --git a/neo/idlib/sys/sys_defines.h b/neo/idlib/sys/sys_defines.h
+index b20e616..8c6dd68 100644
+--- a/neo/idlib/sys/sys_defines.h
++++ b/neo/idlib/sys/sys_defines.h
+@@ -183,8 +183,8 @@ bulk of the codebase, so it is the best place for analyze pragmas.
+ 
+ 
+ // checking format strings catches a LOT of errors
+-#include <CodeAnalysis\SourceAnnotations.h>
+-#define	VERIFY_FORMAT_STRING	[SA_FormatString(Style="printf")]
++// idb: CodeAnalysis\SourceAnnotations.h (VS2010 /analyze attributes) is gone from VS2017+
++#define	VERIFY_FORMAT_STRING
+ 
+ 
+ // We need to inform the compiler that Error() and FatalError() will
