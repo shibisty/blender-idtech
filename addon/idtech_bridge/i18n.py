@@ -108,6 +108,22 @@ T = {
         "знизу, навпроти сонця, без тіней і відблисків, такої частки кольору сонця"),
     "Light scale (r_lightScale)": ("Масштаб света (r_lightScale)", "Масштаб світла (r_lightScale)"),
     "Geometry budget (BFG)": ("Бюджет геометрии (BFG)", "Бюджет геометрії (BFG)"),
+    "Outdoor lighting": ("Свет на открытом месте", "Світло на відкритому місці"),
+    "As in Doom 3 maps": ("Как на картах Doom 3", "Як на картах Doom 3"),
+    ("As the game's open areas (commoutside): the sun is one huge point light over the area with its light "
+     "centre raised towards the sun and a cloud projection, the sky is a lights/ambientLight box"): (
+        "Как открытые участки игры (commoutside): солнце — одна огромная точечная лампа на весь участок, центр света "
+        "поднят к солнцу, проекция облаков; небо — коробка lights/ambientLight",
+        "Як відкриті ділянки гри (commoutside): сонце — одна величезна точкова лампа на всю ділянку, центр світла "
+        "піднято до сонця, проекція хмар; небо — коробка lights/ambientLight"),
+    "Parallel lights": ("Параллельные лампы", "Паралельні лампи"),
+    "Parallel lights (the engine's parallel key) and an ambient light without falloff": (
+        "Параллельные лампы (ключ parallel движка) и ambient без спада",
+        "Паралельні лампи (ключ parallel рушія) і ambient без спаду"),
+    "Cloud pattern": ("Облака", "Хмари"),
+    "Sun projection lights/asstemp2a, the image of the game's lights/xray02": (
+        "Проекция солнца lights/asstemp2a — картинка lights/xray02 из игры",
+        "Проекція сонця lights/asstemp2a — картинка lights/xray02 з гри"),
     ("BFG keeps geometry in fixed 31 MB vertex caches and the engine is not changed: the scene is simplified to this "
      "many vertices, large and near objects in view least"): (
         "BFG хранит геометрию в постоянных буферах по 31 МБ, движок не меняем: сцена упрощается до стольких вершин — "

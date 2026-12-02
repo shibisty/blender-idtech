@@ -156,6 +156,9 @@ class IDB_PT_render(bpy.types.Panel):
         col.prop(s, "time_source")
 
         col = lay.column(heading="Lighting")
+        col.prop(s, "sun_style")
+        if s.sun_style == "DOOM":
+            col.prop(s, "sun_clouds")
         col.prop(s, "sun_scale")
         col.prop(s, "lamp_scale")
         col.prop(s, "bounce")

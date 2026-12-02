@@ -636,13 +636,16 @@ static void idb_define_material( const char *name, const idStr &body )
 }
 
 // Lights for the Blender sun and world colour: projection _white, no falloff (the engine's own images).
+// lights/idb_outdoor: the sun of the game's open areas (commoutside: light_outdoor_area1_1 = lights/xray02): the same
+// cloud image lights/asstemp2a, without xray02's flicker table, and the default point light falloff along Z.
 void idbBridge::DefineBuiltinMaterials()
 {
 	const char *defs[][2] = {
 		{ "lights/idb_sun",		"{\n\tlightFalloffImage _noFalloff\n\t{\n\t\tmap _white\n\t\tcolored\n\t\tzeroClamp\n\t}\n}\n" },
 		{ "lights/idb_ambient",	"{\n\tambientLight\n\tlightFalloffImage _noFalloff\n\t{\n\t\tmap _white\n\t\tcolored\n\t\tzeroClamp\n\t}\n}\n" },
+		{ "lights/idb_outdoor",	"{\n\t{\n\t\tforceHighQuality\n\t\tmap lights/asstemp2a.tga\n\t\tcolored\n\t\tzeroClamp\n\t}\n}\n" },
 	};
-	for ( int i = 0; i < 2; i++ ) {
+	for ( int i = 0; i < 3; i++ ) {
 		idb_define_material( defs[i][0], defs[i][1] );
 	}
 }
@@ -1006,7 +1009,9 @@ void idbBridge::CmdAmbient( int id, const idb_json &j )
 	rl.lightRadius.Set( 65536, 65536, 65536 );
 	idb_vec3( j, "origin", rl.origin );
 	idb_vec3( j, "radius", rl.lightRadius );
-	rl.shader = declManager->FindMaterial( "lights/idb_ambient" );
+	idb_vec3( j, "center", rl.lightCenter );
+	const char *texture = j.str( "texture" );
+	rl.shader = declManager->FindMaterial( texture[0] ? texture : "lights/idb_ambient" );		// e.g. lights/ambientLight
 	rl.shaderParms[SHADERPARM_RED] = color.x;
 	rl.shaderParms[SHADERPARM_GREEN] = color.y;
 	rl.shaderParms[SHADERPARM_BLUE] = color.z;

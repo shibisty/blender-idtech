@@ -69,6 +69,11 @@ class SceneSync:
         self.sun_scale = 0.2            # цвет света движка на единицу силы Sun (Вт/м², с экспозицией лампы)
         self.lamp_scale = 0.001         # цвет света движка на ватт точечных/прожекторов
         self.bounce = 0.25              # заполняющий свет от земли (доля солнца), как ставили дизайнеры Doom 3
+        # DOOM — как открытые участки карт игры (commoutside): солнце — огромная точечная лампа-коробка со смещённым
+        # вверх light_center и облачной проекцией, небо — коробка lights/ambientLight, отражённый — коробка без теней.
+        # PARALLEL — параллельные лампы (parallel 1) и ambient без спада.
+        self.sun_style = "DOOM"
+        self.sun_clouds = True          # DOOM: проекция lights/asstemp2a (как lights/xray02), иначе ровный свет
         self._env_mean = {}             # картинка окружения -> средний цвет
         self.t_tex = 0.0
         self._bounds = None
@@ -470,7 +475,9 @@ class SceneSync:
                 cli.send("light.put", lid=lid, **p)
                 self.lights[lid] = p
         sun_lid = _oid("<sun>")
-        if self._sun is not None:
+        if self._sun is not None and self.sun_style == "DOOM":
+            seen = set(seen) | self._send_doom_sun(cli)
+        elif self._sun is not None:
             center, ext = self.scene_box()
             d = self._sun["dir"]
             far = max(ext) * 4.0
@@ -493,6 +500,45 @@ class SceneSync:
         for lid in [l for l in self.lights if l not in seen and l not in frame]:
             cli.send("light.remove", lid=lid)
             del self.lights[lid]
+
+    def outdoor_box(self):
+        """Коробка открытого участка, как у light_outdoor_area* (commoutside): по XY — с запасом (свет ambientLight
+        спадает к краям), по Z — сцена в середине (спад по Z у точечной лампы) и высота, куда поднять light_center."""
+        center, ext = self.scene_box()
+        r = max(ext[0], ext[1])
+        return center, [ext[0] * 1.3, ext[1] * 1.3, max(ext[2] * 2.0, r * 0.75)]
+
+    def _send_doom_sun(self, cli):
+        """Солнце как на картах игры: точечная лампа на весь участок, тени — из light_center, поднятого внутри
+        коробки в сторону солнца (почти параллельные); отражённый — такая же коробка без теней и бликов, центр
+        снизу. Возвращает lid отправленных ламп."""
+        center, ext = self.outdoor_box()
+        d = self._sun["dir"]                                   # куда светит солнце
+
+        def inside(v):                                         # точка в коробке по направлению v, 0.9 до стенки
+            t = min(ext[i] / abs(v[i]) for i in range(3) if abs(v[i]) > 1e-6)
+            return [-v[i] * t * 0.9 for i in range(3)]
+
+        out = set()
+        sun_lid = _oid("<sun>")
+        p = {"type": "point", "origin": center, "radius": ext, "center": inside(d),
+             "color": self._sun["color"], "shadows": self._sun["shadows"], "specular": 1,
+             "texture": "lights/idb_outdoor" if self.sun_clouds else "lights/defaultPointLight"}
+        if self.lights.get(sun_lid) != p:
+            cli.send("light.put", lid=sun_lid, **p)
+            self.lights[sun_lid] = p
+        out.add(sun_lid)
+        bounce_lid = _oid("<bounce>")
+        if self.bounce > 0.0:
+            b = coords.direction((-d[0], -d[1], abs(d[2]) + 0.25))    # светит вверх; источник снизу, за солнцем
+            pb = {"type": "point", "origin": center, "radius": ext, "center": inside(b),
+                  "color": [c * self.bounce for c in self._sun["color"]], "shadows": 0, "specular": 0,
+                  "texture": "lights/defaultPointLight"}
+            if self.lights.get(bounce_lid) != pb:
+                cli.send("light.put", lid=bounce_lid, **pb)
+                self.lights[bounce_lid] = pb
+            out.add(bounce_lid)
+        return out
 
     def _image_mean(self, img):
         key = (img.name, img.filepath_raw, tuple(img.size))
@@ -522,8 +568,12 @@ class SceneSync:
                     if si is not None:
                         s = float(si.default_value)
             color = [float(x) * s * self.world_ambient for x in c[:3]]
-        center, ext = self.scene_box()
-        amb = {"color": color, "origin": center, "radius": ext}
+        if self.sun_style == "DOOM":
+            center, ext = self.outdoor_box()
+            amb = {"color": color, "origin": center, "radius": ext, "texture": "lights/ambientLight"}
+        else:
+            center, ext = self.scene_box()
+            amb = {"color": color, "origin": center, "radius": ext}
         if amb != self.ambient:
             cli.send("ambient", **amb)
             self.ambient = amb

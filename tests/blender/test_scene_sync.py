@@ -177,6 +177,7 @@ class SceneSyncTest(unittest.TestCase):
             bg.inputs["Color"].default_value = (0.2, 0.2, 0.2, 1.0)
             bg.inputs["Strength"].default_value = 1.0
         self.sync.world_ambient = 0.5
+        self.sync.sun_style = "PARALLEL"
         self.sync.sync(self.cli, depsgraph())
         self.flush()
         suns = [l for l in self.state["lights"].values() if l["type"] == "sun" and l["shadows"]]
@@ -195,6 +196,35 @@ class SceneSyncTest(unittest.TestCase):
         self.sync.sync(self.cli, depsgraph())
         self.flush()
         self.assertEqual([l for l in self.state["lights"].values() if l["type"] == "sun"], [])
+
+    def test_doom_outdoor_sun(self):
+        """Солнце как на commoutside: точечная коробка, light_center поднят к солнцу внутри коробки; небо — ambientLight."""
+        sun = bpy.data.lights.new("Sun", "SUN")
+        sun.energy = 5.0
+        ob = bpy.data.objects.new("Sun", sun)
+        ob.rotation_euler = (math.radians(30.0), 0.0, 0.0)
+        bpy.context.scene.collection.objects.link(ob)
+        self.sync.world_ambient = 0.5
+        self.sync.sync(self.cli, depsgraph())
+        self.flush()
+        lights = list(self.state["lights"].values())
+        sun_l = [l for l in lights if l.get("texture") == "lights/idb_outdoor"]
+        self.assertEqual(len(sun_l), 1)
+        s = sun_l[0]
+        self.assertEqual(s["type"], "point")
+        self.assertEqual([round(c, 3) for c in s["color"]], [1.0, 1.0, 1.0])      # сила 5 x 0.2
+        self.assertGreater(s["center"][2], 0.0)                                 # центр света — вверху
+        for i in range(3):
+            self.assertLess(abs(s["center"][i]), s["radius"][i])                # и внутри коробки
+        bounce = [l for l in lights if l["type"] == "point" and not l["shadows"] and l["specular"] == 0]
+        self.assertEqual(len(bounce), 1)
+        self.assertLess(bounce[0]["center"][2], 0.0)
+        self.assertEqual(self.state["ambient"]["texture"], "lights/ambientLight")
+        self.sync.sun_clouds = False
+        self.sync.sync(self.cli, depsgraph())
+        self.flush()
+        self.assertTrue(any(l.get("texture") == "lights/defaultPointLight" and l["shadows"]
+                            for l in self.state["lights"].values()))
 
     def test_spot_light(self):
         bpy.data.objects["Light"].data.type = "SPOT"

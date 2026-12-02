@@ -73,6 +73,16 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
                                     "shadowless, specular-free parallel light from below, opposite the sun, at this share "
                                     "of the sun colour"),
         default=0.25, min=0.0, max=2.0, update=_on_change)
+    sun_style: EnumProperty(
+        name="Outdoor lighting",
+        items=[("DOOM", "As in Doom 3 maps",
+                "As the game's open areas (commoutside): the sun is one huge point light over the area with its light "
+                "centre raised towards the sun and a cloud projection, the sky is a lights/ambientLight box"),
+               ("PARALLEL", "Parallel lights", "Parallel lights (the engine's parallel key) and an ambient light without falloff")],
+        default="DOOM", update=_on_change)
+    sun_clouds: BoolProperty(name="Cloud pattern",
+                             description="Sun projection lights/asstemp2a, the image of the game's lights/xray02",
+                             default=True, update=_on_change)
     use_world_ambient: BoolProperty(name="World as ambient light",
                                     description="Doom 3 has no sky light: the World colour becomes one ambient light over the scene",
                                     default=True, update=_on_change)
