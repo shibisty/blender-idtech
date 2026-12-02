@@ -42,6 +42,95 @@
 
 static unsigned int idb_ms() { return (unsigned int)GetTickCount(); }
 
+// ---------------------------------------------------------------------------------------------
+// Crash report: first fatal exception anywhere in the process -> <fs_savepath>\idb_crash.txt with the stack
+// (symbols from the .pdb next to the exe / gamex86.dll). The engine still crashes as before; this only writes.
+
+#include <dbghelp.h>
+#pragma comment( lib, "dbghelp.lib" )
+
+static char				idb_crash_path[MAX_PATH];
+static volatile LONG	idb_crash_done = 0;
+static char				idb_last_cmd[64] = "";
+
+static void idb_crash_write( EXCEPTION_POINTERS *ep )
+{
+	FILE *f = fopen( idb_crash_path, "w" );
+	if ( !f ) {
+		return;
+	}
+	EXCEPTION_RECORD *er = ep->ExceptionRecord;
+	fprintf( f, "exception 0x%08X at 0x%p, last IDB command: %s\n", (unsigned)er->ExceptionCode, er->ExceptionAddress, idb_last_cmd );
+	if ( er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2 ) {
+		fprintf( f, "%s address 0x%p\n", er->ExceptionInformation[0] ? "write to" : "read from", (void *)er->ExceptionInformation[1] );
+	}
+	HANDLE proc = GetCurrentProcess();
+	SymSetOptions( SYMOPT_UNDNAME | SYMOPT_LOAD_LINES | SYMOPT_DEFERRED_LOADS );
+	SymInitialize( proc, NULL, TRUE );
+	CONTEXT ctx = *ep->ContextRecord;
+	STACKFRAME64 sf;
+	memset( &sf, 0, sizeof( sf ) );
+#ifdef _M_IX86
+	DWORD machine = IMAGE_FILE_MACHINE_I386;
+	sf.AddrPC.Offset = ctx.Eip; sf.AddrFrame.Offset = ctx.Ebp; sf.AddrStack.Offset = ctx.Esp;
+#else
+	DWORD machine = IMAGE_FILE_MACHINE_AMD64;
+	sf.AddrPC.Offset = ctx.Rip; sf.AddrFrame.Offset = ctx.Rbp; sf.AddrStack.Offset = ctx.Rsp;
+#endif
+	sf.AddrPC.Mode = sf.AddrFrame.Mode = sf.AddrStack.Mode = AddrModeFlat;
+	for ( int n = 0; n < 48; n++ ) {
+		if ( !StackWalk64( machine, proc, GetCurrentThread(), &sf, &ctx, NULL, SymFunctionTableAccess64, SymGetModuleBase64, NULL ) || !sf.AddrPC.Offset ) {
+			break;
+		}
+		DWORD64 addr = sf.AddrPC.Offset;
+		char modName[MAX_PATH] = "?";
+		HMODULE mod = NULL;
+		if ( GetModuleHandleExA( GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)(UINT_PTR)addr, &mod ) ) {
+			GetModuleFileNameA( mod, modName, sizeof( modName ) );
+		}
+		const char *base = strrchr( modName, '\\' );
+		base = base ? base + 1 : modName;
+		char symBuf[sizeof( SYMBOL_INFO ) + 256];
+		SYMBOL_INFO *sym = (SYMBOL_INFO *)symBuf;
+		memset( symBuf, 0, sizeof( symBuf ) );
+		sym->SizeOfStruct = sizeof( SYMBOL_INFO );
+		sym->MaxNameLen = 255;
+		DWORD64 disp = 0;
+		IMAGEHLP_LINE64 line;
+		memset( &line, 0, sizeof( line ) );
+		line.SizeOfStruct = sizeof( line );
+		DWORD ldisp = 0;
+		bool haveSym = SymFromAddr( proc, addr, &disp, sym ) != FALSE;
+		bool haveLine = SymGetLineFromAddr64( proc, addr, &ldisp, &line ) != FALSE;
+		fprintf( f, "%2d %s+0x%X %s+0x%X", n, base, (unsigned)( addr - (DWORD64)(UINT_PTR)mod ), haveSym ? sym->Name : "?", (unsigned)disp );
+		if ( haveLine ) {
+			fprintf( f, "  %s(%u)", line.FileName, (unsigned)line.LineNumber );
+		}
+		fprintf( f, "\n" );
+	}
+	fclose( f );
+}
+
+static LONG CALLBACK idb_crash_handler( EXCEPTION_POINTERS *ep )
+{
+	DWORD code = ep->ExceptionRecord->ExceptionCode;
+	if ( code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION && code != EXCEPTION_INT_DIVIDE_BY_ZERO &&
+		 code != EXCEPTION_STACK_OVERFLOW && code != EXCEPTION_PRIV_INSTRUCTION && code != 0xC0000409 /* STATUS_STACK_BUFFER_OVERRUN */ ) {
+		return EXCEPTION_CONTINUE_SEARCH;
+	}
+	if ( InterlockedExchange( &idb_crash_done, 1 ) == 0 ) {
+		idb_crash_write( ep );
+	}
+	return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static void idb_install_crash_handler()
+{
+	const char *home = cvarSystem->GetCVarString( "fs_savepath" );
+	idStr::snPrintf( idb_crash_path, sizeof( idb_crash_path ), "%s\\idb_crash.txt", home );
+	AddVectoredExceptionHandler( 1, idb_crash_handler );
+}
+
 static float idb_srgb_to_linear(float c)
 {
 	return c <= 0.04045f ? c / 12.92f : (float)pow((c + 0.055f) / 1.055f, 2.4f);
@@ -183,6 +272,7 @@ idbBridge::~idbBridge()
 void idbBridge::Start()
 {
 	m_started = true;
+	idb_install_crash_handler();
 	int port = cvarSystem->GetCVarInteger( "idb_port" );
 	if ( port <= 0 ) {
 		port = IDB_DEFAULT_PORT;
@@ -200,6 +290,7 @@ void idbBridge::Start()
 	m_world->InitFromMap( NULL );
 	m_mapReady = true;
 	DefineBuiltinMaterials();
+	common->Printf( "[idb] world and materials ready\n" );
 }
 
 // The engine window must stay a normal visible window (a hidden window has no pixels to read back), so it is moved
@@ -308,6 +399,11 @@ void idbBridge::Dispatch( idb_server::message *m )
 	}
 	const char *cmd = j.str( "cmd" );
 	int id = j.has( "id" ) ? (int)j.num( "id" ) : -1;
+	idStr::Copynz( idb_last_cmd, cmd, sizeof( idb_last_cmd ) );
+	// протокол в журнале консоли (logFile 2 пишет сразу): всё, кроме потока объектов и камеры
+	if ( cvarSystem->GetCVarBool( "idb_trace" ) || ( m_frames < 3 && idStr::Cmpn( cmd, "object.", 7 ) && idStr::Cmp( cmd, "camera" ) && idStr::Cmp( cmd, "material.put" ) ) ) {
+		common->Printf( "[idb] <- %s\n", cmd );
+	}
 
 	if ( !idStr::Cmp( cmd, "hello" ) ) {
 		CmdHello( id );
@@ -1163,15 +1259,20 @@ bool idbBridge::RenderTo( int w, int h )
 	renderView_t view = m_view;
 
 #ifdef IDB_BFG
-	// R_ReadTiledPixels: discard the current command list, render the view, execute it, read the back buffer
-	int H = renderSystem->GetHeight();
+	// R_ReadTiledPixels: discard the current command list, render the view, execute it, read the back buffer.
+	// BFG RenderScene crops to the window size times the resolution scale itself (an outer crop is ignored), so the
+	// frame size is set through the engine's own forced resolution fractions; the view lands in the top-left corner.
+	int W = renderSystem->GetWidth(), H = renderSystem->GetHeight();
 	view.time[0] = view.time[1] = time;
 	view.vieworg_weapon = view.vieworg;
+	idStr fx = cvarSystem->GetCVarString( "rs_forceFractionX" ), fy = cvarSystem->GetCVarString( "rs_forceFractionY" );
+	cvarSystem->SetCVarFloat( "rs_forceFractionX", Min( 1.0f, ( w + 0.25f ) / W ) );
+	cvarSystem->SetCVarFloat( "rs_forceFractionY", Min( 1.0f, ( h + 0.25f ) / H ) );
 	renderSystem->SwapCommandBuffers( NULL, NULL, NULL, NULL );
-	renderSystem->CropRenderSize( w, h );
 	m_world->RenderScene( &view );
-	renderSystem->UnCrop();
 	const emptyCommand_t *cmd = renderSystem->SwapCommandBuffers( NULL, NULL, NULL, NULL );
+	cvarSystem->SetCVarString( "rs_forceFractionX", fx.c_str() );
+	cvarSystem->SetCVarString( "rs_forceFractionY", fy.c_str() );
 	renderSystem->RenderCommandBuffers( cmd );
 	glReadBuffer( GL_BACK );
 	glPixelStorei( GL_PACK_ALIGNMENT, 1 );
@@ -1205,6 +1306,9 @@ bool idbBridge::RenderTo( int w, int h )
 	}
 	(void)H;
 #endif
+	if ( m_frames < 3 ) {
+		common->Printf( "[idb] frame %u: %dx%d rendered\n", m_frames, w, h );
+	}
 	m_frames++;
 	m_lastW = w;
 	m_lastH = h;
