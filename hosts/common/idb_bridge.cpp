@@ -289,6 +289,9 @@ void idbBridge::Start()
 	}
 	m_world = renderSystem->AllocRenderWorld();
 	m_world->InitFromMap( NULL );
+	// the game calls this after every map load; BFG's front end reads the light/entity interaction table without a
+	// NULL check (R_AddSingleLight, tr_frontend_addlights.cpp 271: crash on the first frame, 02.12). It grows by itself.
+	m_world->GenerateAllInteractions();
 	m_mapReady = true;
 	DefineBuiltinMaterials();
 	common->Printf( "[idb] world and materials ready\n" );
@@ -1208,6 +1211,9 @@ void idbBridge::LoadMap( const char *name )
 			}
 		}
 	}
+
+	// interaction table for the map's lights and models, as the game does after a map load (see Start)
+	m_world->GenerateAllInteractions();
 
 	// Blender objects and lights back into the (new) world
 	for ( int i = 0; i < m_objects.Num(); i++ ) {
