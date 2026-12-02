@@ -86,6 +86,8 @@ class SceneSync:
         # объекты упрощаются (кластеризация вершин), крупные и близкие в кадре — меньше, вне кадра (только тени) —
         # сильнее; LOD, как у игр того времени.
         self.vert_budget = 0
+        self.budget_scale = 1.0         # BFG: доля бюджета после подгонки по status хоста (сколько насчитал движок)
+        self.sent_verts = 0             # вершин в сцене хоста по счёту аддона
         self.view = None                # (матрица мир -> clip 4x4, позиция камеры) — для порядка объектов
         self.budget_cut = (0, 0, 0)     # (не отправлено объектов, их вершин, упрощено объектов)
 
@@ -355,6 +357,7 @@ class SceneSync:
                 "; крупнейшие: " + ", ".join("%s %d" % (nm, k) for k, nm in sorted(dropped, reverse=True)[:5])
                 if dropped else ""))
         self.budget_cut = (cut, cut_v, simplified)
+        self.sent_verts = used
         if puts or t_end - t_all > 1.0:
             log("sync: объектов %d (отправлено %d, мешей %d, треугольников %d, %.1f МБ); меши %.1f с (картинки %.1f с), "
                 "хост %.1f с, всего %.1f с" % (len(seen), len(puts), len(by_mesh), tris,

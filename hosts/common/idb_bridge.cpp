@@ -196,6 +196,7 @@ private:
 	idList<qhandle_t>	m_mapLights;
 	qhandle_t		m_ambient;
 	renderLight_t	m_ambientParms;
+	bool			m_staticDirty;		// BFG: a model with static buffers was freed, its share is still taken
 
 	renderView_t	m_view;
 	bool			m_timeFrozen;
@@ -233,6 +234,10 @@ private:
 	void			LoadMap( const char *name );
 	void			ClearMapEntities();
 	void			ClearScene();
+#ifdef IDB_BFG
+	void			RefreshStatic();
+	int				DynamicVerts() const;
+#endif
 	int				FindObject( unsigned int oid ) const;
 	int				FindLight( unsigned int lid ) const;
 	void			FreeObject( idbObject &o );
@@ -254,7 +259,7 @@ static idbBridge *	g_idb = NULL;
 idbBridge::idbBridge()
 	: m_started( false ), m_show( false ), m_hwnd( NULL ), m_world( NULL ), m_mapPending( false ), m_mapReady( false ),
 	  m_startYaw( 0.0f ), m_ambient( -1 ), m_timeFrozen( false ), m_timeMs( 0 ), m_t0( idb_ms() ), m_modelRev( 0 ),
-	  m_frames( 0 ), m_lastW( 0 ), m_lastH( 0 ), m_pixels( NULL ), m_pixelsSize( 0 )
+	  m_frames( 0 ), m_lastW( 0 ), m_lastH( 0 ), m_pixels( NULL ), m_pixelsSize( 0 ), m_staticDirty( false )
 {
 	m_start.Zero();
 	m_mapBounds.Clear();
@@ -569,9 +574,49 @@ void idbBridge::CmdHello( int id )
 	Reply( w );
 }
 
+#ifdef IDB_BFG
+static int idb_static_buffers( idRenderModel *model );
+
+// Static buffers are released only all at once (idVertexCache::FreeStaticData, normally at map load). Replaced or
+// removed Blender meshes keep their share, so with the empty world the bridge clears them and puts the current
+// meshes back. Not with a game map: its area models live there too.
+static const int IDB_VERT_BYTES = (int)( sizeof( idDrawVert ) + 2 * sizeof( idShadowVert ) );
+static const int IDB_DYNAMIC_MAX = VERTCACHE_VERTEX_MEMORY_PER_FRAME / 4 * 3 / IDB_VERT_BYTES;
+
+void idbBridge::RefreshStatic()
+{
+	if ( !m_staticDirty || m_map.Length() ) {
+		return;
+	}
+	vertexCache.FreeStaticData();
+	for ( int i = 0; i < m_objects.Num(); i++ ) {
+		m_objects[i].dynamicVerts = m_objects[i].model ? idb_static_buffers( m_objects[i].model ) : 0;
+	}
+	m_staticDirty = false;
+	common->Printf( "[idb] static buffers rebuilt: %d of %d KB\n", vertexCache.staticData.vertexMemUsed.GetValue() >> 10,
+					STATIC_VERTEX_MEMORY >> 10 );
+}
+
+int idbBridge::DynamicVerts() const
+{
+	int n = 0;
+	for ( int i = 0; i < m_objects.Num(); i++ ) {
+		n += m_objects[i].dynamicVerts;
+	}
+	return n;
+}
+#endif
+
 void idbBridge::CmdStatus( int id )
 {
 	idb_json_writer w;
+#ifdef IDB_BFG
+	RefreshStatic();
+	// geometry budget as the engine counts it: the add-on fits the scene to it
+	w.i( "verts_static", vertexCache.staticData.vertexMemUsed.GetValue() / IDB_VERT_BYTES )
+	 .i( "verts_static_max", STATIC_VERTEX_MEMORY / IDB_VERT_BYTES )
+	 .i( "verts_dynamic", DynamicVerts() ).i( "verts_dynamic_max", IDB_DYNAMIC_MAX );
+#endif
 	w.i( "id", id ).b( "ok", true ).s( "map", m_map.c_str() ).b( "map_ready", m_mapReady )
 	 .i( "frame", (int)m_frames ).i( "w", m_lastW ).i( "h", m_lastH )
 	 .i( "objects", m_objects.Num() ).i( "lights", m_lights.Num() )
@@ -799,6 +844,7 @@ static int idb_static_buffers( idRenderModel *model )
 		if ( vertexCache.staticData.vertexMemUsed.GetValue() + vbytes > STATIC_VERTEX_MEMORY ||
 			 vertexCache.staticData.indexMemUsed.GetValue() + ibytes > STATIC_INDEX_MEMORY ) {
 			dynamicVerts += tri->numVerts;
+			tri->indexCache = tri->ambientCache = tri->shadowCache = 0;		// stale after a rebuild: per frame
 			continue;
 		}
 		R_CreateStaticBuffersForTri( *tri );
@@ -835,6 +881,9 @@ void idbBridge::FreeObject( idbObject &o )
 	o.handle = -1;
 	if ( o.model ) {
 		renderModelManager->FreeModel( o.model );
+#ifdef IDB_BFG
+		m_staticDirty = true;
+#endif
 	}
 	o.model = NULL;
 }
@@ -1452,12 +1501,9 @@ void idbBridge::CmdFrame( int id, const idb_json &j )
 	{
 		// per frame a non-static vertex costs its idDrawVert and two idShadowVerts; keep a quarter for lights,
 		// shadow volumes and the GUI
-		int dynamicVerts = 0;
-		for ( int i = 0; i < m_objects.Num(); i++ ) {
-			dynamicVerts += m_objects[i].dynamicVerts;
-		}
-		const int perVert = (int)( sizeof( idDrawVert ) + 2 * sizeof( idShadowVert ) );
-		if ( dynamicVerts > VERTCACHE_VERTEX_MEMORY_PER_FRAME / 4 * 3 / perVert ) {
+		RefreshStatic();
+		const int dynamicVerts = DynamicVerts();
+		if ( dynamicVerts > IDB_DYNAMIC_MAX ) {
 			ReplyError( id, va( "scene too large for BFG: %d vertices outside the static buffers (frame cache %d MB), "
 								"static buffers %d of %d KB used", dynamicVerts, VERTCACHE_VERTEX_MEMORY_PER_FRAME >> 20,
 								vertexCache.staticData.vertexMemUsed.GetValue() >> 10, STATIC_VERTEX_MEMORY >> 10 ) );

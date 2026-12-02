@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.2.5"
+ADDON_VERSION = "0.2.6"
 
 _session = None
 _texture = None
@@ -153,7 +153,27 @@ def _configure_sync(scene):
     _sync.bounce = float(s.bounce)
     _sync.sun_style = s.sun_style
     _sync.sun_clouds = bool(s.sun_clouds)
-    _sync.vert_budget = int(s.bfg_vertex_budget) if s.profile == "doom3-bfg" else 0
+    _sync.vert_budget = int(s.bfg_vertex_budget * _sync.budget_scale) if s.profile == "doom3-bfg" else 0
+
+
+def _fit_host_budget(sess, depsgraph):
+    """BFG: движок считает вершины по-своему (FinishSurfaces добавляет вершины на швах касательных, статические
+    буферы делятся с его моделями). По status хоста: если кадровому кэшу достанется больше, чем он вмещает,
+    бюджет уменьшается во столько же раз и сцена отправляется заново (до трёх раз)."""
+    base = max(int(depsgraph.scene.idb.bfg_vertex_budget), 1)
+    for _ in range(3):
+        st = sess.cli.request("status")
+        if "verts_dynamic" not in st or st["verts_dynamic"] <= st["verts_dynamic_max"]:
+            return
+        host = st["verts_static"] + st["verts_dynamic"]
+        cap = st["verts_static_max"] + st["verts_dynamic_max"]
+        expand = max(1.0, host / max(_sync.sent_verts, 1))
+        scale = min(_sync.budget_scale * 0.9, cap / expand * 0.92 / base)
+        log("BFG: у движка %d вершин на %d отправленных (x%.2f), вмещает %d; бюджет %d -> %d" % (
+            host, _sync.sent_verts, expand, cap, _sync.vert_budget, int(base * scale)))
+        _sync.budget_scale = scale
+        _configure_sync(depsgraph.scene)
+        _sync.sync(sess.cli, depsgraph, dirty=None)
 
 
 def sync_scene(depsgraph, force=False):
@@ -176,6 +196,8 @@ def sync_scene(depsgraph, force=False):
     else:
         _sync.sync(sess.cli, depsgraph, dirty=dirty)
         _sync.n_obj = n_obj
+        if _sync.vert_budget:
+            _fit_host_budget(sess, depsgraph)
     _sync_dirty = False
     _dirty_full = False
     _dirty_other = False
