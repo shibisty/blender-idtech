@@ -52,6 +52,19 @@ class SessionTest(unittest.TestCase):
         b.renderer = "nv20"
         self.assertEqual(a.key(), b.key())
 
+    def test_graphics_cvars(self):
+        self.ready()
+        self.s.set_cvars({"r_lightScale": "1", "r_multiSamples": "0"})
+        self.assertTrue(wait_for(lambda: self.state.get("cvars", {}).get("r_lightScale") == "1", 5))
+        self.s.set_cvars({"r_lightScale": "1", "r_multiSamples": "4"})      # смена MSAA -> vid_restart
+        self.assertTrue(wait_for(lambda: any(m.get("line") == "vid_restart" for m in cmds(self.state, "console")), 5))
+        n = len(cmds(self.state, "cvar"))
+        self.s.set_cvars({"r_lightScale": "1", "r_multiSamples": "4"})      # то же — ничего не шлётся
+        self.s.invalidate()
+        import time
+        time.sleep(0.3)
+        self.assertEqual(len(cmds(self.state, "cvar")), n)
+
     def test_missing_map_keeps_session(self):
         self.ready()
         self.s.set_map("missing")

@@ -60,6 +60,10 @@ class SceneSync:
         self.ambient = None
         self.flip_normal_y = True
         self.world_ambient = 0.0        # множитель цвета мира для ambient (0 — без него)
+        self.sun_scale = 0.1            # цвет света движка на единицу силы Sun (Вт/м²)
+        self.lamp_scale = 0.001         # цвет света движка на ватт точечных/прожекторов
+        self.bounce = 0.25              # заполняющий свет от земли (доля солнца), как ставили дизайнеры Doom 3
+        self._env_mean = {}             # картинка окружения -> средний цвет
         self.t_tex = 0.0
         self._bounds = None
         self._sun = None
@@ -349,14 +353,14 @@ class SceneSync:
         L = ob.data
         if L.type == "SUN":
             if self._sun is None:                                   # первое видимое солнце сцены
-                k = min(float(L.energy) / 4.0, 4.0)
+                k = float(L.energy) * self.sun_scale
                 self._sun = {"dir": coords.direction(mw.to_3x3() @ mathutils.Vector((0, 0, -1))),
                              "color": [float(c) * k for c in L.color], "shadows": 1 if L.use_shadow else 0}
             return
         if L.type not in ("POINT", "SPOT", "AREA"):
             return
         energy = float(L.energy)
-        k = min(energy / 1000.0, 8.0)
+        k = energy * self.lamp_scale
         rng = (float(L.cutoff_distance) if getattr(L, "use_custom_distance", False)
                else 4.0 * math.sqrt(max(energy, 1.0) / 100.0)) * self.units
         p = {"type": "point", "origin": coords.vec(mw.translation, self.units),
@@ -394,9 +398,28 @@ class SceneSync:
                 cli.send("light.put", lid=sun_lid, **p)
                 self.lights[sun_lid] = p
             seen = set(seen) | {sun_lid}
+            # отражённый от земли: снизу, напротив солнца по горизонтали, без теней и бликов
+            bounce_lid = _oid("<bounce>")
+            if self.bounce > 0.0:
+                b = coords.direction((-d[0], -d[1], abs(d[2]) + 0.25))
+                pb = {"type": "sun", "origin": center, "radius": ext, "center": [-b[0] * far, -b[1] * far, -b[2] * far],
+                      "color": [c * self.bounce for c in self._sun["color"]], "shadows": 0, "specular": 0}
+                if self.lights.get(bounce_lid) != pb:
+                    cli.send("light.put", lid=bounce_lid, **pb)
+                    self.lights[bounce_lid] = pb
+                seen = seen | {bounce_lid}
         for lid in [l for l in self.lights if l not in seen and l not in frame]:
             cli.send("light.remove", lid=lid)
             del self.lights[lid]
+
+    def _image_mean(self, img):
+        key = (img.name, img.filepath_raw, tuple(img.size))
+        if key not in self._env_mean:
+            try:
+                self._env_mean[key] = _mean_rgb(img)
+            except Exception:       # noqa: BLE001 — картинка не загрузилась: цвет мира по умолчанию
+                self._env_mean[key] = (0.05, 0.05, 0.05)
+        return self._env_mean[key]
 
     def _send_world(self, cli, scene):
         """Цвет мира Blender -> ambient-свет на всю сцену (у Doom 3 нет неба, освещающего сцену)."""
@@ -410,6 +433,10 @@ class SceneSync:
                     ci, si = bg.inputs.get("Color"), bg.inputs.get("Strength")
                     if ci is not None and not ci.is_linked:
                         c = tuple(ci.default_value[:3])
+                    elif ci is not None:
+                        img = _socket_image(ci)                     # HDRI: средний цвет картинки окружения
+                        if img is not None:
+                            c = self._image_mean(img)
                     if si is not None:
                         s = float(si.default_value)
             color = [float(x) * s * self.world_ambient for x in c[:3]]
@@ -418,6 +445,14 @@ class SceneSync:
         if amb != self.ambient:
             cli.send("ambient", **amb)
             self.ambient = amb
+
+
+def _mean_rgb(img):
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(-1, 4)[:, :3]
+    return tuple(float(x) for x in px.mean(axis=0))
 
 
 def struct_size(w, h):

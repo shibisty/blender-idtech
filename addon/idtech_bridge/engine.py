@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.1.0"
+ADDON_VERSION = "0.2.0"
 
 _session = None
 _texture = None
@@ -62,6 +62,7 @@ def build_config_for(scene, p):
     cfg.show_window = p.show_window
     cfg.readback = 1 if p.readback == "BACK" else 0
     cfg.extra_args = p.extra_args
+    cfg.cvars = s.cvars()
     return cfg
 
 
@@ -91,6 +92,7 @@ def session_for(cfg, start=True):
         _sync_dirty = True
         _session = Session(cfg)
         _session.on_frame = _frame_ready
+        _session.set_cvars(cfg.cvars)
         _session.start()
     elif _session is not None:
         if cfg.map != _session.cfg.map:
@@ -98,6 +100,7 @@ def session_for(cfg, start=True):
             _sync_dirty = True
         if cfg.renderer != _session.cfg.renderer and cfg.profile == "doom3":
             _session.set_renderer(cfg.renderer)
+        _session.set_cvars(cfg.cvars)
     return _session
 
 
@@ -140,6 +143,9 @@ def _configure_sync(scene):
     _sync.units = float(s.units_per_meter)
     _sync.flip_normal_y = bool(s.flip_normal_y)
     _sync.world_ambient = float(s.world_ambient) if s.use_world_ambient else 0.0
+    _sync.sun_scale = float(s.sun_scale)
+    _sync.lamp_scale = float(s.lamp_scale)
+    _sync.bounce = float(s.bounce)
 
 
 def sync_scene(depsgraph, force=False):

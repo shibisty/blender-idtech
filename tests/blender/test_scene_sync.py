@@ -147,9 +147,13 @@ class SceneSyncTest(unittest.TestCase):
         self.sync.world_ambient = 0.5
         self.sync.sync(self.cli, depsgraph())
         self.flush()
-        suns = [l for l in self.state["lights"].values() if l["type"] == "sun"]
+        suns = [l for l in self.state["lights"].values() if l["type"] == "sun" and l["shadows"]]
         self.assertEqual(len(suns), 1)
-        self.assertEqual([round(c, 3) for c in suns[0]["color"]], [1.0, 1.0, 1.0])
+        self.assertEqual([round(c, 3) for c in suns[0]["color"]], [0.4, 0.4, 0.4])      # сила 4 x 0.1
+        bounce = [l for l in self.state["lights"].values() if l["type"] == "sun" and not l["shadows"]]
+        self.assertEqual(len(bounce), 1)
+        self.assertEqual(bounce[0]["specular"], 0)
+        self.assertLess(bounce[0]["center"][2], 0.0)                     # отражённый свет приходит снизу
         self.assertLess(suns[0]["center"][2], 0.0 + 1e9)
         self.assertGreater(suns[0]["center"][2], 0.0)                 # солнце светит вниз -> свет сверху
         amb = self.state["ambient"]

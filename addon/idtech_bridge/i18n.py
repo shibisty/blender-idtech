@@ -89,6 +89,39 @@ T = {
     "Frames (F12)": ("Кадров (F12)", "Кадрів (F12)"),
     "Frames rendered before the capture": ("Сколько кадров отрисовать до снимка", "Скільки кадрів відмалювати до знімка"),
 
+    # свет и графика
+    "Sun": ("Солнце", "Сонце"),
+    "Lamps": ("Лампы", "Лампи"),
+    "Bounce": ("Отражённый", "Відбите"),
+    "Graphics": ("Графика", "Графіка"),
+    "Engine light colour per unit of Blender Sun strength (W/m²): strength 10 x 0.1 = 1.0": (
+        "Цвет света движка на единицу силы Sun в Blender (Вт/м²): сила 10 x 0.1 = 1.0",
+        "Колір світла рушія на одиницю сили Sun у Blender (Вт/м²): сила 10 x 0.1 = 1.0"),
+    "Engine light colour per watt of Blender point/spot/area lights: 1000 W x 0.001 = 1.0": (
+        "Цвет света движка на ватт точечных, прожекторов и площадных ламп: 1000 Вт x 0.001 = 1.0",
+        "Колір світла рушія на ват точкових, прожекторів і площинних ламп: 1000 Вт x 0.001 = 1.0"),
+    "Doom 3 has no global illumination: designers placed fill lights. This adds one shadowless, specular-free parallel light from below, opposite the sun, at this share of the sun colour": (
+        "Глобального освещения в Doom 3 нет: дизайнеры ставили заполняющие лампы. Здесь — один параллельный свет "
+        "снизу, напротив солнца, без теней и бликов, такой доли цвета солнца",
+        "Глобального освітлення в Doom 3 немає: дизайнери ставили заповнювальні лампи. Тут — одне паралельне світло "
+        "знизу, навпроти сонця, без тіней і відблисків, такої частки кольору сонця"),
+    "Light scale (r_lightScale)": ("Масштаб света (r_lightScale)", "Масштаб світла (r_lightScale)"),
+    "Engine multiplier of all lights; 0 = engine default (Doom 3: 2, BFG: 3)": (
+        "Множитель всех ламп в движке; 0 — значение движка (Doom 3: 2, BFG: 3)",
+        "Множник усіх ламп у рушії; 0 — значення рушія (Doom 3: 2, BFG: 3)"),
+    "Shadows (r_shadows)": ("Тени (r_shadows)", "Тіні (r_shadows)"),
+    "Stencil shadow volumes (Doom 3)": ("Теневые объёмы в стенсиле (Doom 3)", "Тіньові об'єми в стенсилі (Doom 3)"),
+    "No specular (r_skipSpecular)": ("Без бликов (r_skipSpecular)", "Без відблисків (r_skipSpecular)"),
+    "No bump maps (r_skipBump)": ("Без карт нормалей (r_skipBump)", "Без карт нормалей (r_skipBump)"),
+    "No ambient lights (r_skipAmbient)": ("Без ambient-света (r_skipAmbient)", "Без ambient-світла (r_skipAmbient)"),
+    "Antialiasing (r_multiSamples)": ("Сглаживание (r_multiSamples)", "Згладжування (r_multiSamples)"),
+    "MSAA of the engine window; a change restarts the video (vid_restart)": (
+        "MSAA окна движка; смена перезапускает видео (vid_restart)", "MSAA вікна рушія; зміна перезапускає відео (vid_restart)"),
+    "Off": ("Выкл", "Вимк"),
+    "2x": ("2x", "2x"), "4x": ("4x", "4x"), "8x": ("8x", "8x"),
+    "Motion blur (r_motionBlur)": ("Размытие движения (r_motionBlur)", "Розмиття руху (r_motionBlur)"),
+    "BFG: motion blur quality, 0 = off": ("BFG: качество размытия движения, 0 — выкл", "BFG: якість розмиття руху, 0 — вимк"),
+
     # настройки аддона
     "Doom 3 host": ("Хост Doom 3", "Хост Doom 3"),
     "DOOM3.exe in runtime/doom3/bin made by build.bat (next to it: the bridge gamex86.dll)": (

@@ -162,6 +162,7 @@ public:
 					idbBridge();
 					~idbBridge();
 	void			Pump();
+	void			StopServer() { m_srv.stop(); }
 
 private:
 	idb_server		m_srv;
@@ -912,6 +913,11 @@ void idbBridge::CmdLightPut( int id, const idb_json &j )
 		rl.shader = declManager->FindMaterial( texture, false );
 	}
 
+	if ( cvarSystem->GetCVarBool( "idb_trace" ) || m_lights.Num() < 8 ) {
+		common->Printf( "[idb] light %u %s origin (%.0f %.0f %.0f) color (%.2f %.2f %.2f)%s%s%s\n", lid, type,
+						rl.origin.x, rl.origin.y, rl.origin.z, color.x, color.y, color.z,
+						rl.parallel ? " parallel" : "", rl.noShadows ? " noshadows" : "", rl.noSpecular ? " nospecular" : "" );
+	}
 	int i = FindLight( lid );
 	if ( i < 0 ) {
 		idbLight l;
@@ -1418,8 +1424,17 @@ static void idb_pump_frame( const idCmdArgs &args )
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "wait\nidb_pump\n" );
 }
 
-static void idb_shutdown()
+// freeScene: false when the process is going down (Doom 3: idGame::Shutdown runs after the renderer has been shut
+// down — freeing render world, models and entity defs then reads freed memory; crash on quit, idb_crash.txt 02.12)
+static void idb_shutdown( bool freeScene = true )
 {
-	delete g_idb;
+	if ( g_idb == NULL ) {
+		return;
+	}
+	if ( freeScene ) {
+		delete g_idb;
+	} else {
+		g_idb->StopServer();		// the object itself is left to the process exit
+	}
 	g_idb = NULL;
 }

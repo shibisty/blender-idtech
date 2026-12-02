@@ -19,6 +19,18 @@ def _on_change(self, context):
 
 
 class IDB_SceneSettings(bpy.types.PropertyGroup):
+    def cvars(self):
+        """Консольные переменные экспоната: имя -> строка (только те, что есть у движка)."""
+        c = {"r_skipSpecular": int(self.r_skipSpecular), "r_skipBump": int(self.r_skipBump),
+             "r_skipAmbient": int(self.r_skipAmbient), "r_multiSamples": int(self.r_multiSamples)}
+        if self.r_lightScale > 0.0:
+            c["r_lightScale"] = round(float(self.r_lightScale), 4)
+        if self.profile == "doom3":
+            c["r_shadows"] = int(self.r_shadows)
+        else:
+            c["r_motionBlur"] = int(self.r_motionBlur)
+        return {k: str(v) for k, v in c.items()}
+
     profile: EnumProperty(
         name="Engine",
         items=[("doom3", "Doom 3 (idTech 4)", "Doom 3 GPL source release (2011), OpenGL back ends ARB, ARB2, NV10, NV20, R200"),
@@ -48,6 +60,17 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
         items=[("TIMELINE", "Timeline", "Animated materials follow the current frame of the Blender timeline"),
                ("ENGINE", "Engine clock", "Animated materials run on the engine clock")],
         default="TIMELINE", update=_on_change)
+    sun_scale: FloatProperty(
+        name="Sun", description="Engine light colour per unit of Blender Sun strength (W/m²): strength 10 x 0.1 = 1.0",
+        default=0.1, min=0.0, soft_max=1.0, precision=3, update=_on_change)
+    lamp_scale: FloatProperty(
+        name="Lamps", description="Engine light colour per watt of Blender point/spot/area lights: 1000 W x 0.001 = 1.0",
+        default=0.001, min=0.0, soft_max=0.01, precision=4, update=_on_change)
+    bounce: FloatProperty(
+        name="Bounce", description=("Doom 3 has no global illumination: designers placed fill lights. This adds one "
+                                    "shadowless, specular-free parallel light from below, opposite the sun, at this share "
+                                    "of the sun colour"),
+        default=0.25, min=0.0, max=2.0, update=_on_change)
     use_world_ambient: BoolProperty(name="World as ambient light",
                                     description="Doom 3 has no sky light: the World colour becomes one ambient light over the scene",
                                     default=True, update=_on_change)
@@ -59,6 +82,20 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
                         default=True, update=_on_change)
     viewport_scale: FloatProperty(name="Viewport scale", description="Engine frame resolution relative to the viewport",
                                   default=0.5, min=0.1, max=1.0, subtype="FACTOR", update=_on_change)
+    # --- графика движка (консольные переменные; 0 у «Масштаб света» — значение движка)
+    r_lightScale: FloatProperty(name="Light scale (r_lightScale)",
+                                description="Engine multiplier of all lights; 0 = engine default (Doom 3: 2, BFG: 3)",
+                                default=0.0, min=0.0, max=8.0, update=_on_change)
+    r_shadows: BoolProperty(name="Shadows (r_shadows)", description="Stencil shadow volumes (Doom 3)", default=True,
+                            update=_on_change)
+    r_skipSpecular: BoolProperty(name="No specular (r_skipSpecular)", default=False, update=_on_change)
+    r_skipBump: BoolProperty(name="No bump maps (r_skipBump)", default=False, update=_on_change)
+    r_skipAmbient: BoolProperty(name="No ambient lights (r_skipAmbient)", default=False, update=_on_change)
+    r_multiSamples: EnumProperty(
+        name="Antialiasing (r_multiSamples)", description="MSAA of the engine window; a change restarts the video (vid_restart)",
+        items=[("0", "Off", ""), ("2", "2x", ""), ("4", "4x", ""), ("8", "8x", "")], default="0", update=_on_change)
+    r_motionBlur: IntProperty(name="Motion blur (r_motionBlur)", description="BFG: motion blur quality, 0 = off",
+                              default=0, min=0, max=5, update=_on_change)
     settle_final: IntProperty(name="Frames (F12)", description="Frames rendered before the capture", default=2, min=1, max=60)
 
 

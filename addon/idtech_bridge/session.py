@@ -42,6 +42,7 @@ class HostConfig:
         self.show_window = False
         self.readback = 0             # Doom 3: 0 — передний буфер после обмена, 1 — задний через CaptureRenderToFile
         self.extra_args = ""
+        self.cvars = {}               # графика из панели (props.cvars) — меняется без перезапуска
 
     def key(self):
         # смена рендера и карты — без перезапуска; всё остальное — новый процесс
@@ -100,6 +101,8 @@ def host_command(cfg, port):
         args += cv("r_windowWidth", cfg.width) + cv("r_windowHeight", cfg.height)
         args += cv("r_windowX", 32) + cv("r_windowY", 32)
         args += cv("com_skipIntroVideos", 1) + cv("com_smp", 0)
+    if "r_multiSamples" in cfg.cvars:
+        args += cv("r_multiSamples", cfg.cvars["r_multiSamples"])      # с самого начала: смена потом — vid_restart
     if cfg.extra_args.strip():
         args += cfg.extra_args.split()
     args.append("+idb_pump")
@@ -141,6 +144,8 @@ class Session:
         self._still = False
         self._map_pending = None
         self._renderer_pending = None
+        self._cvars_want = {}         # консольные переменные графики (панель), name -> value
+        self._cvars_sent = {}
 
     # --- управление
 
@@ -228,6 +233,28 @@ class Session:
             self._want_rev += 1
         self._wake.set()
 
+    def set_cvars(self, cvars):
+        """Графика движка: отправить изменившиеся консольные переменные (r_multiSamples — с vid_restart)."""
+        with self._lock:
+            if cvars == self._cvars_want:
+                return
+            self._cvars_want = dict(cvars)
+            self._want_rev += 1
+        self._wake.set()
+
+    def _apply_cvars(self):
+        with self._lock:
+            want = dict(self._cvars_want)
+        changed = {k: v for k, v in want.items() if self._cvars_sent.get(k) != v}
+        if not changed:
+            return
+        for k, v in changed.items():
+            self.cli.request("cvar", name=k, value=v)
+        log("графика: %s" % ", ".join("%s %s" % kv for kv in sorted(changed.items())))
+        if "r_multiSamples" in changed and "r_multiSamples" in self._cvars_sent:
+            self.cli.request("console", line="vid_restart")
+        self._cvars_sent.update(changed)
+
     # --- рабочий поток
 
     def _set(self, state, fmt="", *args):
@@ -250,6 +277,7 @@ class Session:
                 self.info.get("renderers"), self.renderer))
             if self.cfg.profile == "doom3":
                 self._apply_renderer(self.cfg.renderer)
+            self._apply_cvars()
             self._load_map(self.cfg.map)
             self._set(self.READY, "")
             self._loop()
@@ -304,6 +332,7 @@ class Session:
                 continue
             if rp is not None:
                 self._apply_renderer(rp)
+            self._apply_cvars()
             if want is None or not consumed or self._still or rev == sent_rev:
                 continue
             with self._frame_lock:                   # кадр вьюпорта и кадр F12 не перебивают друг друга

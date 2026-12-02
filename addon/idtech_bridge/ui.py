@@ -156,11 +156,25 @@ class IDB_PT_render(bpy.types.Panel):
         col.prop(s, "time_source")
 
         col = lay.column(heading="Lighting")
+        col.prop(s, "sun_scale")
+        col.prop(s, "lamp_scale")
+        col.prop(s, "bounce")
         col.prop(s, "use_world_ambient")
         sub = col.column()
         sub.active = s.use_world_ambient
         sub.prop(s, "world_ambient")
         col.prop(s, "flip_normal_y")
+
+        col = lay.column(heading="Graphics")
+        col.prop(s, "r_lightScale")
+        if s.profile == "doom3":
+            col.prop(s, "r_shadows")
+        else:
+            col.prop(s, "r_motionBlur")
+        col.prop(s, "r_skipSpecular")
+        col.prop(s, "r_skipBump")
+        col.prop(s, "r_skipAmbient")
+        col.prop(s, "r_multiSamples")
 
         col = lay.column(heading="Frame")
         col.prop(s, "viewport_scale")

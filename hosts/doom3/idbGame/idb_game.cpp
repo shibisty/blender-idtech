@@ -94,7 +94,7 @@ void idbGame::Init( void ) {
 }
 
 void idbGame::Shutdown( void ) {
-	idb_shutdown();
+	idb_shutdown( false );
 	cmdSystem->RemoveCommand( "idb_pump" );
 	idLib::ShutDown();
 }
