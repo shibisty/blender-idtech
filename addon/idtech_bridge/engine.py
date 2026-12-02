@@ -146,6 +146,7 @@ def _configure_sync(scene):
     _sync.sun_scale = float(s.sun_scale)
     _sync.lamp_scale = float(s.lamp_scale)
     _sync.bounce = float(s.bounce)
+    _sync.vert_budget = int(s.bfg_vertex_budget) if s.profile == "doom3-bfg" else 0
 
 
 def sync_scene(depsgraph, force=False):
@@ -270,12 +271,17 @@ class IDB_RenderEngine(bpy.types.RenderEngine):
             self.report({"ERROR"}, i18n.tr("Orthographic camera: idTech renders perspective only"))
             return
         self.update_stats("", i18n.tr("idTech: scene…"))
+        if _sync is not None:
+            _sync.view = (proj @ cam_ob.matrix_world.inverted(), cam_ob.matrix_world.translation.copy())
         try:
             sync_scene(depsgraph, force=True)
         except Exception as e:    # noqa: BLE001
             log("F12: ошибка отправки сцены: %s" % e)
             self.report({"ERROR"}, i18n.tr("idTech: sending the scene: %s", i18n.err(e)))
             return
+        if _sync is not None and _sync.budget_cut[0]:
+            self.report({"WARNING"}, i18n.tr("idTech: %d objects did not fit the geometry budget of %s", _sync.budget_cut[0],
+                                             cfg.profile))
         self.update_stats("", i18n.tr("idTech: rendering %dx%d…", w, h))
         try:
             fw, fh, data = sess.render_still(w, h, cam, settle=s.settle_final, gamma=s.gamma, env=scene_env(scene))
@@ -308,6 +314,8 @@ class IDB_RenderEngine(bpy.types.RenderEngine):
         if cam is not None and rv3d.view_perspective == "CAMERA" and context.scene.camera:
             cam["znear"] = max(0.1, min(64.0, context.scene.camera.data.clip_start * s.units_per_meter))
         if sess.state == Session.READY:
+            if _sync is not None:
+                _sync.view = (rv3d.perspective_matrix.copy(), rv3d.view_matrix.inverted().translation.copy())
             try:
                 if sync_scene(depsgraph):
                     sess.invalidate()

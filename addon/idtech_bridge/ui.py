@@ -171,6 +171,7 @@ class IDB_PT_render(bpy.types.Panel):
             col.prop(s, "r_shadows")
         else:
             col.prop(s, "r_motionBlur")
+            col.prop(s, "bfg_vertex_budget")
         col.prop(s, "r_skipSpecular")
         col.prop(s, "r_skipBump")
         col.prop(s, "r_skipAmbient")

@@ -51,7 +51,7 @@ class SceneSync:
         self.home = home                # fs_savepath хоста: картинки пишутся в home/base/textures/idb
         self.units = float(units)
         self.lock = threading.Lock()    # F12 (поток рендера) и вьюпорт (главный поток) не синхронизируют вместе
-        self.objects = {}               # oid -> (geom_hash, xform)
+        self.objects = {}               # oid -> (geom_hash, xform, вершин)
         self.lights = {}                # lid -> params
         self.materials = set()          # отправленные имена материалов
         self.images = {}                # (имя, путь, размер) -> имя картинки
@@ -69,6 +69,12 @@ class SceneSync:
         self._sun = None
         self._lights_frame = {}
         self._pending_materials = []
+        # Бюджет геометрии (вершин; 0 — без ограничения). BFG держит геометрию в постоянных буферах по 31 МБ
+        # (renderer/VertexCache.h), движок мы не меняем — значит, отправляем ему сцену, которая туда помещается:
+        # сначала объекты в кадре, крупные и близкие, потом остальные (они дают тени), пока хватает бюджета.
+        self.vert_budget = 0
+        self.view = None                # (матрица мир -> clip 4x4, позиция камеры) — для порядка объектов
+        self.budget_cut = (0, 0)        # (не отправлено объектов, их вершин по оценке)
 
     # --- картинки ------------------------------------------------------------------------------
 
@@ -245,6 +251,7 @@ class SceneSync:
         self._bounds = None
         puts, by_mesh = [], {}
         tris = 0
+        geom = []
         for inst in depsgraph.object_instances:
             ob = inst.object
             key = ("%s/%s/%d" % (inst.parent.name if inst.parent else "", ob.name, inst.random_id)
@@ -258,9 +265,13 @@ class SceneSync:
                 continue
             if ob.type not in ("MESH", "CURVE", "SURFACE", "META", "FONT"):
                 continue
-            oid = _oid(key)
+            geom.append((_oid(key), ob, inst.matrix_world.copy()))
+        used, cut, cut_v = 0, 0, 0
+        for oid, ob, mw, est in self._budget_order(geom):
+            if self.vert_budget and used + est > self.vert_budget:
+                cut, cut_v = cut + 1, cut_v + est
+                continue
             seen.add(oid)
-            mw = inst.matrix_world
             self._grow_bounds(ob, mw)
             loc, rot, sv = mw.decompose()
             scl = (round(float(sv.x), 6), round(float(sv.y), 6), round(float(sv.z), 6))
@@ -270,28 +281,35 @@ class SceneSync:
             if dirty is not None and old is not None and ob.name not in dirty and old[1][2] == scl:
                 if old[1] != xform:
                     cli.send("object.xform", oid=oid, origin=xform[0], axis=xform[1])
-                    self.objects[oid] = (old[0], xform)
+                    self.objects[oid] = (old[0], xform, old[2])
+                used += old[2]
                 continue
             mkey = (ob.data.as_pointer(), scl) if ob.type == "MESH" and not ob.modifiers else None
             if mkey is not None and mkey in by_mesh:
-                data, h = by_mesh[mkey]
+                data, h, nv = by_mesh[mkey]
             else:
                 t0 = time.perf_counter()
                 surfs = self._mesh_surfaces(ob, scl)
                 t_mesh += time.perf_counter() - t0
                 data = fmt.mesh(surfs) if surfs else None
                 h = hashlib.sha1(data).digest() if data else None
+                nv = sum(len(s[1]) for s in surfs)
                 tris += sum(len(s[2]) for s in surfs) // 3
                 if mkey is not None:
-                    by_mesh[mkey] = (data, h)
+                    by_mesh[mkey] = (data, h, nv)
             if data is None:
                 continue
+            if self.vert_budget and used + nv > self.vert_budget:
+                seen.discard(oid)
+                cut, cut_v = cut + 1, cut_v + nv
+                continue
+            used += nv
             if old is None or old[0] != h or old[1][3] != xform[3]:
                 puts.append(("object.put", data, {"oid": oid, "origin": xform[0], "axis": xform[1], "shadow": xform[3]}))
-                self.objects[oid] = (h, xform)
+                self.objects[oid] = (h, xform, nv)
             elif old[1] != xform:
                 cli.send("object.xform", oid=oid, origin=xform[0], axis=xform[1])
-                self.objects[oid] = (h, xform)
+                self.objects[oid] = (h, xform, nv)
         t_send = time.perf_counter()
         errors = self._flush_materials(cli)
         if puts:
@@ -304,12 +322,45 @@ class SceneSync:
         self._send_lights(cli, seen_l)
         self._send_world(cli, depsgraph.scene)
         t_end = time.perf_counter()
+        if cut and self.budget_cut != (cut, cut_v):
+            log("бюджет геометрии %d вершин: отправлено %d, не вошло объектов %d (~%d вершин)" % (
+                self.vert_budget, used, cut, cut_v))
+        self.budget_cut = (cut, cut_v)
         if puts or t_end - t_all > 1.0:
             log("sync: объектов %d (отправлено %d, мешей %d, треугольников %d, %.1f МБ); меши %.1f с (картинки %.1f с), "
                 "хост %.1f с, всего %.1f с" % (len(seen), len(puts), len(by_mesh), tris,
                                                sum(len(p[1]) for p in puts) / 1048576.0, t_mesh - self.t_tex, self.t_tex,
                                                t_end - t_send, t_end - t_all))
         return len(puts)
+
+    def _budget_order(self, geom):
+        """[(oid, ob, mw, оценка вершин)]: без бюджета — как есть; с бюджетом — сначала в кадре, по угловому размеру."""
+        if not self.vert_budget:
+            return [(oid, ob, mw, 0) for oid, ob, mw in geom]
+        vp, eye = self.view if self.view is not None else (None, None)
+        scored = []
+        for oid, ob, mw in geom:
+            old = self.objects.get(oid)
+            if old is not None:
+                est = old[2]
+            elif ob.type == "MESH":
+                est = len(ob.data.vertices)     # нижняя оценка: швы UV и острые рёбра добавят вершин
+            else:
+                est = 0
+            pts = [mw @ mathutils.Vector(c) for c in ob.bound_box]
+            centre = sum(pts, mathutils.Vector()) / 8.0
+            radius = max((p - centre).length for p in pts)
+            inside = True
+            size = radius
+            if vp is not None:
+                clip = [vp @ p.to_4d() for p in pts]
+                inside = not (all(c.w <= 0.0 for c in clip) or all(c.x < -c.w for c in clip) or
+                              all(c.x > c.w for c in clip) or all(c.y < -c.w for c in clip) or
+                              all(c.y > c.w for c in clip))
+                size = radius / max((centre - eye).length, 1e-3)
+            scored.append(((0 if inside else 1, -size), (oid, ob, mw, est)))
+        scored.sort(key=lambda t: t[0])
+        return [r for _, r in scored]
 
     def sync_lights(self, cli, depsgraph):
         """Быстрый проход, когда поменялись только лампы."""

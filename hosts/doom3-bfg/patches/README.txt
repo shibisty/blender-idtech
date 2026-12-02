@@ -16,8 +16,3 @@ Rule: only what the tree needs to compile and link with a modern MSVC; renderer 
                                   VS2022+ calls LCMapStringEx (WINVER >= 0x600, the tree has 0x501 -> 0x601, Windows 7)
                                   and compares with the nullptr keyword, which idlib redefines as idNullPtr()
                                   (sys_types.h): #undef around the ATL/COM headers of that one file.
-0005-vertex-cache-budget.patch     renderer/VertexCache.h: per-frame vertex/index cache 31 MB -> 192/128 MB, static 31 -> 64 MB,
-                                  handle offset 25 -> 28 bits (frame counter 15 -> 12 bits). A release-size cache cannot
-                                  hold a Blender scene (Bistro: 2.8 M triangles); AllocVertex then calls idLib::Error
-                                  inside a front-end job and the process dies with heap corruption (0xC0000374, 02.12).
-                                  Memory budgets only, as RBDOOM-3-BFG did; drawing code unchanged.

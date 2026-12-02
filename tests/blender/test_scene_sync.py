@@ -92,6 +92,26 @@ class SceneSyncTest(unittest.TestCase):
         self.assertAlmostEqual(float(v[:, 0].max()), 2 * U, 3)
         self.assertAlmostEqual(float(v[:, 1].max()), U, 3)
 
+    def test_vertex_budget(self):
+        """BFG: бюджет вершин — сначала объект в кадре, остальное не отправляется (и снимается с хоста)."""
+        bpy.ops.mesh.primitive_cube_add(location=(0.0, 0.0, 0.0))
+        bpy.ops.mesh.primitive_cube_add(location=(0.0, 0.0, -50.0))          # за камерой
+        cam = bpy.data.objects["Camera"]
+        proj = cam.calc_matrix_camera(depsgraph(), x=640, y=360)
+        self.sync.view = (proj @ cam.matrix_world.inverted(), cam.matrix_world.translation.copy())
+        self.sync.vert_budget = 50                                           # куб — 24 вершины: войдут два из трёх
+        self.sync.sync(self.cli, depsgraph())
+        self.flush()
+        self.assertEqual(len(cmds(self.state, "object.put")), 2)
+        self.assertEqual(self.sync.budget_cut[0], 1)
+        far = scene_sync._oid("Cube.002")
+        self.assertNotIn(far, self.sync.objects)
+        self.sync.vert_budget = 24
+        self.sync.sync(self.cli, depsgraph())
+        self.flush()
+        self.assertEqual(len(self.sync.objects), 1)
+        self.assertEqual(len(cmds(self.state, "object.remove")), 1)
+
     def test_delete_removes(self):
         self.sync.sync(self.cli, depsgraph())
         bpy.data.objects.remove(bpy.data.objects["Cube"])

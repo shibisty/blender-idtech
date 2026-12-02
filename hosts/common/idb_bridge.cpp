@@ -21,6 +21,15 @@
 #include <math.h>
 
 #ifdef IDB_BFG
+// BFG keeps all geometry in fixed vertex/index caches (renderer/VertexCache.h): 31 MB of static buffers made at level
+// load and 31 MB per frame for everything else; running out is idLib::Error/FatalError. The engine is not changed:
+// the bridge puts Blender meshes into the static buffers the way level loading does (R_CreateStaticBuffersForTri,
+// ModelManager.cpp EndLevelLoad), keeps whatever does not fit there per-frame, and refuses a frame that would not fit
+// rather than letting the renderer die. The add-on sends BFG a scene within that budget (scene_sync.py).
+#include "renderer/tr_local.h"
+#endif
+
+#ifdef IDB_BFG
 #define IDB_ENGINE				"doom3-bfg"
 #else
 #define IDB_ENGINE				"doom3"
@@ -145,6 +154,7 @@ struct idbObject
 	qhandle_t		handle;
 	idRenderModel *	model;
 	renderEntity_t	re;
+	int				dynamicVerts;	// BFG: vertices that did not fit the static buffers and go through the frame cache
 };
 
 struct idbLight
@@ -769,6 +779,31 @@ idRenderModel *idbBridge::BuildModel( unsigned int oid, const unsigned char *dat
 	return model;
 }
 
+#ifdef IDB_BFG
+// Static buffers for the model's surfaces while they fit (an overflow would be FatalError). Returns the vertices left to
+// the per-frame cache. Static memory is released only by the next map load, so replaced meshes keep their share.
+static int idb_static_buffers( idRenderModel *model )
+{
+	int dynamicVerts = 0;
+	for ( int s = 0; s < model->NumSurfaces(); s++ ) {
+		srfTriangles_t *tri = model->Surface( s )->geometry;
+		if ( tri == NULL || tri->verts == NULL || tri->indexes == NULL ) {
+			continue;
+		}
+		const int vbytes = ALIGN( tri->numVerts * (int)sizeof( idDrawVert ), VERTEX_CACHE_ALIGN )
+						 + ALIGN( tri->numVerts * 2 * (int)sizeof( idShadowVert ), VERTEX_CACHE_ALIGN );
+		const int ibytes = ALIGN( tri->numIndexes * (int)sizeof( triIndex_t ), INDEX_CACHE_ALIGN );
+		if ( vertexCache.staticData.vertexMemUsed.GetValue() + vbytes > STATIC_VERTEX_MEMORY ||
+			 vertexCache.staticData.indexMemUsed.GetValue() + ibytes > STATIC_INDEX_MEMORY ) {
+			dynamicVerts += tri->numVerts;
+			continue;
+		}
+		R_CreateStaticBuffersForTri( *tri );
+	}
+	return dynamicVerts;
+}
+#endif
+
 int idbBridge::FindObject( unsigned int oid ) const
 {
 	for ( int i = 0; i < m_objects.Num(); i++ ) {
@@ -832,6 +867,9 @@ void idbBridge::CmdObjectPut( int id, const idb_json &j, const unsigned char *da
 	}
 	idbObject &o = m_objects[i];
 	o.model = model;
+#ifdef IDB_BFG
+	o.dynamicVerts = idb_static_buffers( model );
+#endif
 	memset( &o.re, 0, sizeof( o.re ) );
 	o.re.hModel = model;
 	o.re.axis.Identity();
@@ -1399,6 +1437,23 @@ void idbBridge::CmdFrame( int id, const idb_json &j )
 		h = Min( h, renderSystem->GetScreenHeight() );
 #endif
 	}
+#ifdef IDB_BFG
+	{
+		// per frame a non-static vertex costs its idDrawVert and two idShadowVerts; keep a quarter for lights,
+		// shadow volumes and the GUI
+		int dynamicVerts = 0;
+		for ( int i = 0; i < m_objects.Num(); i++ ) {
+			dynamicVerts += m_objects[i].dynamicVerts;
+		}
+		const int perVert = (int)( sizeof( idDrawVert ) + 2 * sizeof( idShadowVert ) );
+		if ( dynamicVerts > VERTCACHE_VERTEX_MEMORY_PER_FRAME / 4 * 3 / perVert ) {
+			ReplyError( id, va( "scene too large for BFG: %d vertices outside the static buffers (frame cache %d MB), "
+								"static buffers %d of %d KB used", dynamicVerts, VERTCACHE_VERTEX_MEMORY_PER_FRAME >> 20,
+								vertexCache.staticData.vertexMemUsed.GetValue() >> 10, STATIC_VERTEX_MEMORY >> 10 ) );
+			return;
+		}
+	}
+#endif
 	unsigned int t0 = idb_ms();
 	for ( int i = 0; i < settle; i++ ) {
 		RenderTo( w, h );
