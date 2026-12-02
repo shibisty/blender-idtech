@@ -128,19 +128,28 @@ function Missing($name, $text) {
 }
 
 if ($BuildD3) {
-    $libs = Get-ChildItem -Path (Join-Path $vsPath 'VC\Tools\MSVC') -Recurse -Include 'nafxcw.lib', 'uafxcw.lib' -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -match '\\x86\\' }
-    $mfc = $libs | Where-Object { $_.Name -eq 'nafxcw.lib' } | Select-Object -First 1
-    if ($mfc) {
-        Ok "MFC (MBCS): $($mfc.DirectoryName)"
-    } elseif ($libs) {
-        $BuildD3 = $false
-        Missing 'Doom 3' ('Doom 3: MFC есть, но только Unicode (uafxcw.lib), а DOOM3.exe собирается с многобайтовой MFC (nafxcw.lib). ' +
-                          'Visual Studio Installer -> Изменить -> Отдельные компоненты -> найти «MFC» и отметить вариант с MBCS, если он есть')
+    # MFC ищется у той версии MSVC, которой будет идти сборка (у каждой версии свой atlmfc)
+    $verFile = Join-Path $vsPath "VC\Auxiliary\Build\Microsoft.VCToolsVersion.$Toolset.default.txt"
+    if (-not (Test-Path $verFile)) { $verFile = Join-Path $vsPath 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt' }
+    $msvcVer = if (Test-Path $verFile) { (Get-Content $verFile -Raw).Trim() } else { '' }
+    Info "MFC: проверка для MSVC $msvcVer ($Toolset)"
+    foreach ($d in Get-ChildItem (Join-Path $vsPath 'VC\Tools\MSVC') -Directory -ErrorAction SilentlyContinue) {
+        $l = Join-Path $d.FullName 'atlmfc\lib\x86'
+        $have = @('nafxcw.lib', 'uafxcw.lib', 'mfc140.lib', 'mfc140u.lib') | Where-Object { Test-Path (Join-Path $l $_) }
+        $mark = if ($d.Name -eq $msvcVer) { '*' } else { ' ' }
+        Info ("  $mark MSVC {0,-14} atlmfc\lib\x86: {1}" -f $d.Name, $(if ($have) { $have -join ', ' } else { 'нет' }))
+    }
+    $mbcs = Join-Path $vsPath "VC\Tools\MSVC\$msvcVer\atlmfc\lib\x86\nafxcw.lib"
+    $setup = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe'
+    $howto = ("нужна многобайтовая (MBCS) статическая MFC для x86: $mbcs. " +
+              "Компонент установщика: Microsoft.VisualStudio.Component.VC.ATLMFC («C++ MFC для последних средств сборки» — " +
+              "именно последних, той же версии MSVC, что отмечена *), поставить из командной строки: " +
+              "`"$setup`" modify --installPath `"$vsPath`" --add Microsoft.VisualStudio.Component.VC.ATLMFC --passive")
+    if (Test-Path $mbcs) {
+        Ok "MFC (MBCS): $(Split-Path $mbcs)"
     } else {
         $BuildD3 = $false
-        Missing 'Doom 3' ('Doom 3: нет MFC для x86 (nafxcw.lib). Visual Studio Installer -> Изменить -> Отдельные компоненты -> ' +
-                          '«C++ MFC для последних средств сборки (x86 и x64)» (DOOM3.exe GPL собирается вместе с редакторами на MFC)')
+        Missing 'Doom 3' "Doom 3: $howto"
     }
 }
 if ($BuildBfg) {
@@ -281,6 +290,8 @@ Compress-Archive -Path (Join-Path $Root 'addon\idtech_bridge\*') -DestinationPat
 Ok "аддон: $addonZip"
 
 Step 'Итог'
+if (-not $BuildD3 -and ($Exhibit -contains 'all' -or $Exhibit -contains 'doom3')) { Warn 'Doom 3:  НЕ СОБРАН (см. начало вывода: окружение)' }
+if (-not $BuildBfg -and ($Exhibit -contains 'all' -or $Exhibit -contains 'doom3-bfg')) { Warn 'BFG:     НЕ СОБРАН (см. начало вывода: окружение)' }
 if ($BuildD3)  { Info "Doom 3:  $(Join-Path $Root 'runtime\doom3\bin\DOOM3.exe')" }
 if ($BuildBfg) { Info "BFG:     $(Join-Path $Root 'runtime\doom3-bfg\bin\Doom3BFG.exe')" }
 Info 'Blender: установи runtime\idtech_bridge.zip, в настройках аддона «Хост Doom 3» = путь выше, движок рендера — idTech (museum).'
