@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "idtech_bridge"
-version = "0.2.8"
+version = "0.2.9"
 name = "idTech Bridge"
 tagline = "Viewport and render through original idTech 4 renderers"
 maintainer = "xray-1.7"

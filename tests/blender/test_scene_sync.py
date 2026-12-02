@@ -98,6 +98,7 @@ class SceneSyncTest(unittest.TestCase):
         cam = bpy.data.objects["Camera"]
         proj = cam.calc_matrix_camera(depsgraph(), x=640, y=360)
         self.sync.view = (proj @ cam.matrix_world.inverted(), cam.matrix_world.translation.copy())
+        self.sync.lod = True
         self.sync.vert_budget = 2100
         self.sync.sync(self.cli, depsgraph())
         self.flush()

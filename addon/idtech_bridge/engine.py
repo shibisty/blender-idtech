@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.2.8"
+ADDON_VERSION = "0.2.9"
 
 _session = None
 _texture = None
@@ -151,6 +151,7 @@ def _configure_sync(scene):
     _sync.sun_scale = float(s.sun_scale)
     _sync.lamp_scale = float(s.lamp_scale)
     _sync.bounce = float(s.bounce)
+    _sync.lod = bool(s.bfg_lod)
     _sync.sun_style = s.sun_style
     _sync.sun_clouds = bool(s.sun_clouds)
     _sync.vert_budget = int(s.bfg_vertex_budget * _sync.budget_scale) if s.profile == "doom3-bfg" else 0

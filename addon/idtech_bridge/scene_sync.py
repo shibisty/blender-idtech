@@ -86,6 +86,7 @@ class SceneSync:
         # объекты упрощаются (кластеризация вершин), крупные и близкие в кадре — меньше, вне кадра (только тени) —
         # сильнее; LOD, как у игр того времени.
         self.vert_budget = 0
+        self.lod = False                # упрощать объекты под бюджет; иначе — целиком, по важности, остальное выпадает
         self.budget_scale = 1.0         # BFG: доля бюджета после подгонки по status хоста (сколько насчитал движок)
         self.sent_verts = 0             # вершин в сцене хоста по счёту аддона
         self.view = None                # (матрица мир -> clip 4x4, позиция камеры) — для порядка объектов
@@ -402,7 +403,7 @@ class SceneSync:
 
     def _allocate(self, pend, kept):
         """Целевое число вершин на объект (None — целиком): min(1, k x вес) от его вершин, k — чтобы уложиться."""
-        if not self.vert_budget:
+        if not self.vert_budget or not self.lod:
             return [None] * len(pend)
         room = self.vert_budget - kept
         ns = np.array([p[6] for p in pend], np.float64)
