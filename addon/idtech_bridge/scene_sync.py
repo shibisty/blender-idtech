@@ -61,6 +61,7 @@ class SceneSync:
         self.lights = {}                # lid -> params
         self.materials = set()          # отправленные имена материалов
         self.images = {}                # (имя, путь, размер) -> имя картинки
+        self.cutout = {}                # имя картинки -> есть пиксели с альфой < 0.5 (есть что вырезать alphaTest)
         self.n_obj = -1
         self.light_inst = set()
         self.ambient = None
@@ -112,6 +113,7 @@ class SceneSync:
             px = px.reshape(-1)
         data = px.tobytes()
         name = "textures/idb/%s_%s" % (kind, hashlib.sha1(data + struct_size(w, h)).hexdigest()[:16])
+        self.cutout[name] = bool(img.channels == 4 and px.reshape(-1, 4)[:, 3].min() < 128)
         path = self._image_path(name)
         if not os.path.isfile(path):
             fmt.write_tga(path, w, h, data)
@@ -172,7 +174,14 @@ class SceneSync:
             if r is not None and not r.is_linked:
                 rough = float(r.default_value)
             a = _input(bsdf, "Alpha")
-            if a is not None and (a.is_linked or float(a.default_value) < 1.0):
+            if a is not None and a.is_linked:
+                # alphaTest — только если картинке есть что вырезать: Bistro (FBX) подключает альфу базового цвета и
+                # у непрозрачных материалов, а alphaTest + twoSided в движке — это ещё и обратные стороны
+                # (Material.cpp: shouldCreateBackSides, Model.cpp FinishSurfaces копирует поверхность) — вдвое вершин
+                aimg = _socket_image(a)
+                if aimg is None or self.cutout.get(self._image(aimg), True):
+                    alpha_test = 0.5
+            elif a is not None and float(a.default_value) < 1.0:
                 alpha_test = 0.5
             ec = _input(bsdf, "Emission Color", "Emission")
             es = _input(bsdf, "Emission Strength")

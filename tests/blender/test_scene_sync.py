@@ -154,6 +154,24 @@ class SceneSyncTest(unittest.TestCase):
         h = fmt.read_tga_header(open(path, "rb").read())
         self.assertEqual((h["w"], h["h"], h["bpp"]), (4, 2, 32))
 
+    def test_alpha_test_only_with_cutout(self):
+        """Альфа картинки подключена, но вся непрозрачная -> без alphaTest/twoSided (движок удвоил бы поверхности)."""
+        def material_text(alpha):
+            img = bpy.data.images.new("a%s" % alpha, 4, 2, alpha=True)
+            img.pixels = [1.0, 0.0, 0.0, alpha] * 8
+            mat = bpy.data.materials.new("m%s" % alpha)
+            mat.use_nodes = True
+            nt = mat.node_tree
+            tex = nt.nodes.new("ShaderNodeTexImage")
+            tex.image = img
+            bsdf = nt.nodes["Principled BSDF"]
+            nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+            nt.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+            return self.sync._material_text(mat)
+        self.assertNotIn("alphaTest", material_text(1.0))
+        self.assertNotIn("twoSided", material_text(1.0))
+        self.assertIn("alphaTest", material_text(0.0))
+
     def test_own_material_name(self):
         mat = bpy.data.materials.new("game")
         mat["idtech_material"] = "textures/base_wall/lfwall13f3"
