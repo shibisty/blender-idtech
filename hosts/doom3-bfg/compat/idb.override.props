@@ -2,6 +2,7 @@
 <!-- Doom 3 BFG tree: added to every project through /p:ForceImportAfterCppTargets (build.ps1). Build settings only:
      - IdbDxLib: библиотеки DirectX SDK June 2010 (у копии SDK в дереве X-Ray они в Lib, а не в Lib\x86);
      - legacy_stdio_definitions.lib: DirectX SDK June 2010 libraries (DxErr.lib, x3daudio.lib) against the UCRT;
+     - compat\include: afxres.h for doom.rc without MFC;
      - /SAFESEH:NO for the same old libraries;
      - warnings are not errors, multi-process compile. -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
@@ -16,6 +17,10 @@
       <AdditionalDependencies>%(AdditionalDependencies);legacy_stdio_definitions.lib</AdditionalDependencies>
       <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
     </Link>
+    <!-- afxres.h for doom.rc: ours (winres.h) only if MFC is absent, else the one from atlmfc wins anyway -->
+    <ResourceCompile>
+      <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(MSBuildThisFileDirectory)include</AdditionalIncludeDirectories>
+    </ResourceCompile>
   </ItemDefinitionGroup>
   <Target Name="IdbCompileOverrides" BeforeTargets="ClCompile">
     <ItemGroup>
