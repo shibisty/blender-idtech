@@ -18,6 +18,17 @@ def _on_change(self, context):
     engine.on_settings_changed(context)
 
 
+# «Максимум» текстур: сцена упрощается (BFG), а картинки, фильтрация и свет остаются на высших настройках.
+# Doom 3: как Ultra Quality меню игры — без сжатия DXT и уменьшения, плюс анизотропия; BFG сжимает всегда (бинарные
+# картинки), поэтому медленное качественное сжатие, без смещения LOD (по умолчанию 0.5 — мыльнее) и анизотропия 16.
+MAX_TEXTURES_D3 = {"image_useCompression": 0, "image_useNormalCompression": 0, "image_downSize": 0,
+                   "image_downSizeBump": 0, "image_downSizeSpecular": 0, "image_ignoreHighQuality": 0,
+                   "image_anisotropy": 16, "image_lodbias": 0, "image_filter": "GL_LINEAR_MIPMAP_LINEAR"}
+MAX_TEXTURES_BFG = {"image_highQualityCompression": 1, "r_maxAnisotropicFiltering": 16, "r_lodBias": 0,
+                    "r_useTrilinearFiltering": 1}
+IMAGE_CVARS = set(MAX_TEXTURES_D3) | {"image_highQualityCompression"}
+
+
 class IDB_SceneSettings(bpy.types.PropertyGroup):
     def cvars(self):
         """Консольные переменные экспоната: имя -> строка (только те, что есть у движка)."""
@@ -25,6 +36,8 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
              "r_skipAmbient": int(self.r_skipAmbient), "r_multiSamples": int(self.r_multiSamples)}
         if self.r_lightScale > 0.0:
             c["r_lightScale"] = round(float(self.r_lightScale), 4)
+        if self.texture_quality == "MAX":
+            c.update(MAX_TEXTURES_D3 if self.profile == "doom3" else MAX_TEXTURES_BFG)
         if self.profile == "doom3":
             c["r_shadows"] = int(self.r_shadows)
         else:
@@ -95,6 +108,12 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
     viewport_scale: FloatProperty(name="Viewport scale", description="Engine frame resolution relative to the viewport",
                                   default=0.5, min=0.1, max=1.0, subtype="FACTOR", update=_on_change)
     # --- графика движка (консольные переменные; 0 у «Масштаб света» — значение движка)
+    texture_quality: EnumProperty(
+        name="Textures",
+        items=[("MAX", "Maximum", "Highest settings of the engine: Doom 3 uncompressed (as Ultra), BFG high quality "
+                                  "compression; anisotropy 16, no LOD bias"),
+               ("GAME", "Engine defaults", "What the engine sets by default")],
+        default="MAX", update=_on_change)
     r_lightScale: FloatProperty(name="Light scale (r_lightScale)",
                                 description="Engine multiplier of all lights; 0 = engine default (Doom 3: 2, BFG: 3)",
                                 default=0.0, min=0.0, max=8.0, update=_on_change)

@@ -311,7 +311,7 @@ class SceneSync:
         # бюджет: что не помещается целиком — упрощается, тем сильнее, чем меньше объект в кадре
         t0 = time.perf_counter()
         used, cut, cut_v, simplified = kept, 0, 0, 0
-        dropped = []
+        dropped, shrunk = [], []
         for (oid, ob, mw, xform, old, surfs, n, _w), target in zip(pend, self._allocate(pend, kept)):
             if target is not None:
                 low = fmt.decimate(surfs, target, max_cell=LOD_MAX_CELL * self.units) if target >= 8 else []
@@ -328,6 +328,8 @@ class SceneSync:
                 dropped.append((n, ob.name))
                 continue
             used += nv
+            if target is not None:
+                shrunk.append((n, nv, ob.name))
             seen.add(oid)
             self._grow_bounds(ob, mw)
             data = fmt.mesh(surfs)
@@ -356,6 +358,8 @@ class SceneSync:
                 self.vert_budget, used, simplified, t_lod, cut, cut_v,
                 "; крупнейшие: " + ", ".join("%s %d" % (nm, k) for k, nm in sorted(dropped, reverse=True)[:5])
                 if dropped else ""))
+            log("бюджет: крупнейшие упрощённые: " + ", ".join(
+                "%s %d->%d" % (nm, k, v) for k, v, nm in sorted(shrunk, reverse=True)[:8]))
         self.budget_cut = (cut, cut_v, simplified)
         self.sent_verts = used
         if puts or t_end - t_all > 1.0:

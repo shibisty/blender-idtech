@@ -253,6 +253,8 @@ class Session:
         log("графика: %s" % ", ".join("%s %s" % kv for kv in sorted(changed.items())))
         if "r_multiSamples" in changed and "r_multiSamples" in self._cvars_sent:
             self.cli.request("console", line="vid_restart")
+        elif self._cvars_sent and any(k.startswith("image_") for k in changed):
+            self.cli.request("console", line="reloadImages")            # уже загруженные картинки — заново
         self._cvars_sent.update(changed)
 
     # --- рабочий поток

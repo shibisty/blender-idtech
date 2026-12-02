@@ -169,6 +169,7 @@ class IDB_PT_render(bpy.types.Panel):
         col.prop(s, "flip_normal_y")
 
         col = lay.column(heading="Graphics")
+        col.prop(s, "texture_quality")
         col.prop(s, "r_lightScale")
         col.prop(s, "r_shadows")
         if s.profile != "doom3":

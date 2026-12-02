@@ -121,6 +121,16 @@ T = {
         "Параллельные лампы (ключ parallel движка) и ambient без спада",
         "Паралельні лампи (ключ parallel рушія) і ambient без спаду"),
     "Cloud pattern": ("Облака", "Хмари"),
+    "Textures": ("Текстуры", "Текстури"),
+    "Maximum": ("Максимум", "Максимум"),
+    "Engine defaults": ("Как в движке", "Як у рушії"),
+    "What the engine sets by default": ("Значения движка по умолчанию", "Значення рушія за замовчуванням"),
+    ("Highest settings of the engine: Doom 3 uncompressed (as Ultra), BFG high quality compression; anisotropy 16, "
+     "no LOD bias"): (
+        "Высшие настройки движка: Doom 3 без сжатия (как Ultra), BFG — качественное сжатие; анизотропия 16, без "
+        "смещения LOD",
+        "Найвищі налаштування рушія: Doom 3 без стиснення (як Ultra), BFG — якісне стиснення; анізотропія 16, без "
+        "зсуву LOD"),
     "Sun projection lights/asstemp2a, the image of the game's lights/xray02": (
         "Проекция солнца lights/asstemp2a — картинка lights/xray02 из игры",
         "Проекція сонця lights/asstemp2a — картинка lights/xray02 з гри"),
