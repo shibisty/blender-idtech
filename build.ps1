@@ -116,23 +116,41 @@ if (-not $toolsets) { Fail 'нет набора инструментов MSVC д
 if ($toolsets -contains 'v143') { $Toolset = 'v143' } else { $Toolset = ($toolsets | Sort-Object { [int]$_.Substring(1) } | Select-Object -Last 1) }
 Ok "набор инструментов: $Toolset (Win32); проекты id (VS2010, без PlatformToolset) собираются им же"
 
+# Чего-то не хватает для экспоната: если его просили явно — ошибка, если собираем всё — пропустить с предупреждением
+$All = $Exhibit -contains 'all'
+function Missing($name, $text) {
+    if (-not $All) { Fail $text }
+    Warn "$text"
+    Warn "-> $name пропускается, собираются остальные экспонаты"
+}
+
 if ($BuildD3) {
-    $mfc = Get-ChildItem -Path (Join-Path $vsPath 'VC\Tools\MSVC') -Recurse -Filter 'nafxcw.lib' -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -match '\\x86\\' } | Select-Object -First 1
-    if (-not $mfc) {
-        Fail ('Doom 3: нет MFC для x86 (nafxcw.lib). Visual Studio Installer -> Изменить -> Отдельные компоненты -> ' +
-              '«C++ MFC для последних средств сборки (x86 и x64)» (DOOM3.exe GPL собирается вместе с редакторами на MFC)')
+    $libs = Get-ChildItem -Path (Join-Path $vsPath 'VC\Tools\MSVC') -Recurse -Include 'nafxcw.lib', 'uafxcw.lib' -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match '\\x86\\' }
+    $mfc = $libs | Where-Object { $_.Name -eq 'nafxcw.lib' } | Select-Object -First 1
+    if ($mfc) {
+        Ok "MFC (MBCS): $($mfc.DirectoryName)"
+    } elseif ($libs) {
+        $BuildD3 = $false
+        Missing 'Doom 3' ('Doom 3: MFC есть, но только Unicode (uafxcw.lib), а DOOM3.exe собирается с многобайтовой MFC (nafxcw.lib). ' +
+                          'Visual Studio Installer -> Изменить -> Отдельные компоненты -> найти «MFC» и отметить вариант с MBCS, если он есть')
+    } else {
+        $BuildD3 = $false
+        Missing 'Doom 3' ('Doom 3: нет MFC для x86 (nafxcw.lib). Visual Studio Installer -> Изменить -> Отдельные компоненты -> ' +
+                          '«C++ MFC для последних средств сборки (x86 и x64)» (DOOM3.exe GPL собирается вместе с редакторами на MFC)')
     }
-    Ok "MFC: $($mfc.DirectoryName)"
 }
 if ($BuildBfg) {
     $dx = $env:DXSDK_DIR
-    if (-not $dx -or -not (Test-Path (Join-Path $dx 'Include\xaudio2.h'))) {
-        Fail ('Doom 3 BFG: нет DirectX SDK (June 2010) — XAudio2 2.7 и X3DAudio из него (переменная DXSDK_DIR). ' +
-              'Установщик DXSDK_Jun10.exe от Microsoft; ошибку S1023 при установке (Visual C++ 2010 Redistributable) можно пропустить.')
+    if ($dx -and (Test-Path (Join-Path $dx 'Include\xaudio2.h'))) {
+        Ok "DirectX SDK: $dx"
+    } else {
+        $BuildBfg = $false
+        Missing 'Doom 3 BFG' ('Doom 3 BFG: нет DirectX SDK (June 2010) — XAudio2 2.7 и X3DAudio из него (переменная DXSDK_DIR). ' +
+                              'Установщик DXSDK_Jun10.exe от Microsoft; ошибку S1023 при установке (Visual C++ 2010 Redistributable) можно пропустить.')
     }
-    Ok "DirectX SDK: $dx"
 }
+if (-not $BuildD3 -and -not $BuildBfg) { Fail 'нечего собирать: ни одному экспонату не хватает окружения (см. выше)' }
 
 # ------------------------------------------------------------------------------------------------
 Step 'Исходники'
