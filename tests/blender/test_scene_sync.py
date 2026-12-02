@@ -172,6 +172,16 @@ class SceneSyncTest(unittest.TestCase):
         self.assertNotIn("twoSided", material_text(1.0))
         self.assertIn("alphaTest", material_text(0.0))
 
+    def test_inverted_normals_turned_to_face(self):
+        """Нормали, развёрнутые против граней (FBX), — к грани: Doom освещает по нормали только лицевую сторону."""
+        me = bpy.data.objects["Cube"].data
+        me.normals_split_custom_set([(-l.normal[0], -l.normal[1], -l.normal[2]) for l in me.loops])
+        surfs = self.sync._mesh_surfaces(bpy.data.objects["Cube"].evaluated_get(depsgraph()), (1.0, 1.0, 1.0))
+        _, v, i = surfs[0]
+        a, b, c = v[i[0], :3], v[i[1], :3], v[i[2], :3]
+        face_n = np.cross(b - a, c - a)                          # обход Doom: по часовой -> нормаль грани внутрь
+        self.assertLess(float(np.dot(face_n, v[i[0], 5:8])), 0.0)
+
     def test_own_material_name(self):
         mat = bpy.data.materials.new("game")
         mat["idtech_material"] = "textures/base_wall/lfwall13f3"

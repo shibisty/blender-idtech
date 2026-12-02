@@ -232,6 +232,14 @@ class SceneSync:
                 uv = t.reshape(-1, 2)
             tl = np.empty(nt * 3, np.int32)
             me.loop_triangles.foreach_get("loops", tl)
+            # Нормали углов, смотрящие против грани (FBX: Bistro), Blender показывает как есть — он освещает обе
+            # стороны; Doom освещает лицевую по нормали, и такая поверхность под солнцем тёмная. Развернуть к грани.
+            t3 = tl.reshape(-1, 3)
+            fn = np.cross(pos[t3[:, 1]] - pos[t3[:, 0]], pos[t3[:, 2]] - pos[t3[:, 0]])
+            for k in range(3):
+                c = t3[:, k]
+                bad = np.einsum("ij,ij->i", nrm[c], fn) < 0.0
+                nrm[c[bad]] *= -1.0
             # Doom: лицевая сторона — по часовой стрелке (как ASE: Model_ase.cpp меняет вершины 1 и 2)
             tl = tl.reshape(-1, 3)[:, [0, 2, 1]]
             sc = np.array(scale, np.float32) * self.units
