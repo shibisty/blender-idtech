@@ -8,5 +8,7 @@ Rule: only what the tree needs to compile and link with a modern MSVC; renderer 
 0002-typeinfo-header.patch         neo/d3xp/gamesys/TypeInfo.h is missing from the GPL release (included by Class.cpp,
                                   SaveGame.cpp, SysCmds.cpp); declarations as in Doom 3 GPL. The functions are used
                                   only under ID_DEBUG_MEMORY / ID_DEBUG_UNINITIALIZED_MEMORY (not in Release).
-0003-doomclassic-literal-suffix.patch  doomclassic/doom/d_main.cpp: "c:\\doomdata\\"SAVEGAMENAME is a user-defined
-                                  literal suffix since C++11 (C3688); spaces around the macro, same string.
+0003-cxx11-literal-suffix.patch   "text"MACRO (S_COLOR_WHITE in d3xp/gamesys/SysCmds.cpp, SAVEGAMENAME, PRESSKEY,
+                                  PRESSYN, __FILE__ in doomclassic) is a user-defined literal suffix since C++11
+                                  (C3688): a space between the literal and the macro, the same strings. All 14 places
+                                  found by a scan of the tree, not one build error at a time.
