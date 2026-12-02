@@ -16,6 +16,8 @@
       <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories);$(IdbDxLib)</AdditionalLibraryDirectories>
       <AdditionalDependencies>%(AdditionalDependencies);legacy_stdio_definitions.lib</AdditionalDependencies>
       <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+      <!-- 32-bit host: up to 4 GB of address space on 64-bit Windows (Blender scenes, big vertex caches) -->
+      <LargeAddressAware>true</LargeAddressAware>
     </Link>
     <!-- afxres.h for doom.rc: ours (winres.h) only if MFC is absent, else the one from atlmfc wins anyway -->
     <ResourceCompile>

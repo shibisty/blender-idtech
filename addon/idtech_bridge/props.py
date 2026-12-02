@@ -61,8 +61,8 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
                ("ENGINE", "Engine clock", "Animated materials run on the engine clock")],
         default="TIMELINE", update=_on_change)
     sun_scale: FloatProperty(
-        name="Sun", description="Engine light colour per unit of Blender Sun strength (W/m²): strength 10 x 0.1 = 1.0",
-        default=0.1, min=0.0, soft_max=1.0, precision=3, update=_on_change)
+        name="Sun", description="Engine light colour per unit of Blender Sun strength (W/m²): strength 50 x 0.015 = 0.75",
+        default=0.015, min=0.0, soft_max=0.2, precision=4, update=_on_change)
     lamp_scale: FloatProperty(
         name="Lamps", description="Engine light colour per watt of Blender point/spot/area lights: 1000 W x 0.001 = 1.0",
         default=0.001, min=0.0, soft_max=0.01, precision=4, update=_on_change)

@@ -94,9 +94,9 @@ T = {
     "Lamps": ("Лампы", "Лампи"),
     "Bounce": ("Отражённый", "Відбите"),
     "Graphics": ("Графика", "Графіка"),
-    "Engine light colour per unit of Blender Sun strength (W/m²): strength 10 x 0.1 = 1.0": (
-        "Цвет света движка на единицу силы Sun в Blender (Вт/м²): сила 10 x 0.1 = 1.0",
-        "Колір світла рушія на одиницю сили Sun у Blender (Вт/м²): сила 10 x 0.1 = 1.0"),
+    "Engine light colour per unit of Blender Sun strength (W/m²): strength 50 x 0.015 = 0.75": (
+        "Цвет света движка на единицу силы Sun в Blender (Вт/м²): сила 50 x 0.015 = 0.75",
+        "Колір світла рушія на одиницю сили Sun у Blender (Вт/м²): сила 50 x 0.015 = 0.75"),
     "Engine light colour per watt of Blender point/spot/area lights: 1000 W x 0.001 = 1.0": (
         "Цвет света движка на ватт точечных, прожекторов и площадных ламп: 1000 Вт x 0.001 = 1.0",
         "Колір світла рушія на ват точкових, прожекторів і площинних ламп: 1000 Вт x 0.001 = 1.0"),

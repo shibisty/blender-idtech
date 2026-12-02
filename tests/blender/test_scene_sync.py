@@ -149,7 +149,7 @@ class SceneSyncTest(unittest.TestCase):
         self.flush()
         suns = [l for l in self.state["lights"].values() if l["type"] == "sun" and l["shadows"]]
         self.assertEqual(len(suns), 1)
-        self.assertEqual([round(c, 3) for c in suns[0]["color"]], [0.4, 0.4, 0.4])      # сила 4 x 0.1
+        self.assertEqual([round(c, 3) for c in suns[0]["color"]], [0.06, 0.06, 0.06])   # сила 4 x 0.015
         bounce = [l for l in self.state["lights"].values() if l["type"] == "sun" and not l["shadows"]]
         self.assertEqual(len(bounce), 1)
         self.assertEqual(bounce[0]["specular"], 0)

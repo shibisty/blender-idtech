@@ -60,7 +60,7 @@ class SceneSync:
         self.ambient = None
         self.flip_normal_y = True
         self.world_ambient = 0.0        # множитель цвета мира для ambient (0 — без него)
-        self.sun_scale = 0.1            # цвет света движка на единицу силы Sun (Вт/м²)
+        self.sun_scale = 0.015          # цвет света движка на единицу силы Sun (Вт/м²)
         self.lamp_scale = 0.001         # цвет света движка на ватт точечных/прожекторов
         self.bounce = 0.25              # заполняющий свет от земли (доля солнца), как ставили дизайнеры Doom 3
         self._env_mean = {}             # картинка окружения -> средний цвет
