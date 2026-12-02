@@ -213,7 +213,7 @@ if ($BuildD3) {
     $override = Join-Path $Host3 'compat\idb.override.props'
     $log1 = Join-Path $Out 'build_engine.log'
     Info "DOOM3.exe (DoomDLL, idLib, curl, TypeInfo), лог: $log1"
-    $t = 'DoomDLL'; if ($Rebuild) { $t = 'DoomDLL:Rebuild' }
+    $t = 'exes\DoomDLL'; if ($Rebuild) { $t = 'exes\DoomDLL:Rebuild' }   # DoomDLL лежит в папке решения exes
     if ((Run $msbuild (@((Join-Path $Neo 'doom.sln'), "/t:$t", "/p:ForceImportAfterCppTargets=$override", "/p:IdbCompatLib=$compatLib") + $common + @("/flp:LogFile=$log1;Verbosity=normal"))) -ne 0) {
         Fail "сборка Doom 3 не удалась. Пришли $log1"
     }
