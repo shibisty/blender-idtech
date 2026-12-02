@@ -75,6 +75,17 @@ function Apply-Patches($tree, $patchDir) {
     }
 }
 
+function Stop-Hosts($binDir) {
+    # хост, запущенный аддоном Blender, держит exe/dll в runtime\<экспонат>\bin — закрываем его перед копированием
+    $full = [IO.Path]::GetFullPath($binDir).TrimEnd('\') + '\'
+    $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($full, [StringComparison]::OrdinalIgnoreCase) }
+    foreach ($p in $procs) {
+        Warn "закрываю запущенный хост: $($p.Path) (pid $($p.Id)); в Blender он перезапустится сам"
+        Stop-Process -Id $p.Id -Force
+        $p.WaitForExit(10000) | Out-Null
+    }
+}
+
 function Game-Path($runtime, [string] $given, [string] $marker, [string] $what) {
     $file = Join-Path $runtime 'game_path.txt'
     if (-not $given -and (Test-Path $file)) { $given = (Get-Content $file -Raw).Trim() }
@@ -229,6 +240,7 @@ if ($BuildD3) {
     Step 'Doom 3: runtime'
     $bin = Join-Path $Runtime 'bin'
     New-Item -ItemType Directory -Force $bin, (Join-Path $Runtime 'home\base') | Out-Null
+    Stop-Hosts $bin
     Copy-Item "$Out\DOOM3.exe" $bin -Force
     Get-ChildItem $bridgeOut -File -Filter 'gamex86.*' | Where-Object { $_.Extension -in '.dll', '.pdb' } | Copy-Item -Destination $bin -Force
     $oal = Join-Path $Neo 'openal\lib\OpenAL32.dll'
@@ -275,6 +287,7 @@ if ($BuildBfg) {
     Step 'Doom 3 BFG: runtime'
     $bin = Join-Path $Runtime 'bin'
     New-Item -ItemType Directory -Force $bin, (Join-Path $Runtime 'home\base') | Out-Null
+    Stop-Hosts $bin
     Copy-Item $exe (Join-Path $bin 'Doom3BFG.exe') -Force
     $pdb = Join-Path $Out 'Doom3BFG_idb.pdb'
     if (Test-Path $pdb) { Copy-Item $pdb (Join-Path $bin 'Doom3BFG.pdb') -Force }
