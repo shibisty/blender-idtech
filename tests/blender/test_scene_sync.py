@@ -226,6 +226,19 @@ class SceneSyncTest(unittest.TestCase):
         self.assertTrue(any(l.get("texture") == "lights/defaultPointLight" and l["shadows"]
                             for l in self.state["lights"].values()))
 
+    def test_provide_game_image(self):
+        """BFG: картинка облаков из pak000.pk4 Doom 3 в home\\base; без игры — False."""
+        import zipfile
+        game = os.path.join(self.tmp.name, "d3")
+        os.makedirs(os.path.join(game, "base"))
+        with zipfile.ZipFile(os.path.join(game, "base", "pak000.pk4"), "w") as z:
+            z.writestr("lights/asstemp2a.tga", b"tga")
+        home = os.path.join(self.tmp.name, "home")
+        self.assertFalse(scene_sync.provide_game_image(home, ""))
+        self.assertTrue(scene_sync.provide_game_image(home, game))
+        with open(os.path.join(home, "base", "lights", "asstemp2a.tga"), "rb") as f:
+            self.assertEqual(f.read(), b"tga")
+
     def test_spot_light(self):
         bpy.data.objects["Light"].data.type = "SPOT"
         L = bpy.data.objects["Light"].data

@@ -74,6 +74,7 @@ class SceneSync:
         # PARALLEL — параллельные лампы (parallel 1) и ambient без спада.
         self.sun_style = "DOOM"
         self.sun_clouds = True          # DOOM: проекция lights/asstemp2a (как lights/xray02), иначе ровный свет
+        self.clouds_ok = True           # картинка облаков есть у движка (BFG: только если взята из Doom 3)
         self._env_mean = {}             # картинка окружения -> средний цвет
         self.t_tex = 0.0
         self._bounds = None
@@ -308,15 +309,21 @@ class SceneSync:
         # бюджет: что не помещается целиком — упрощается, тем сильнее, чем меньше объект в кадре
         t0 = time.perf_counter()
         used, cut, cut_v, simplified = kept, 0, 0, 0
+        dropped = []
         for (oid, ob, mw, xform, old, surfs, n, _w), target in zip(pend, self._allocate(pend, kept)):
             if target is not None:
                 low = fmt.decimate(surfs, target, max_cell=LOD_MAX_CELL * self.units) if target >= 8 else []
+                room = self.vert_budget - used
+                if sum(len(s[1]) for s in low) > room and room >= 8:
+                    # предел ячейки не пускает (мостовая Bistro: сотни тысяч вершин) — грубее, но не выбрасывать
+                    low = fmt.decimate(surfs, min(target, room))
                 if low or used + n > self.vert_budget:
                     surfs = low                 # иначе (не упрощается, напр. куб) — целиком, раз ещё помещается
                     simplified += 1
             nv = sum(len(s[1]) for s in surfs)
             if not surfs or (self.vert_budget and used + nv > self.vert_budget):
                 cut, cut_v = cut + 1, cut_v + n
+                dropped.append((n, ob.name))
                 continue
             used += nv
             seen.add(oid)
@@ -343,8 +350,10 @@ class SceneSync:
         self._send_world(cli, depsgraph.scene)
         t_end = time.perf_counter()
         if (cut or simplified) and self.budget_cut != (cut, cut_v, simplified):
-            log("бюджет геометрии %d вершин: отправлено %d, упрощено объектов %d (%.1f с), не вошло %d (%d вершин)" % (
-                self.vert_budget, used, simplified, t_lod, cut, cut_v))
+            log("бюджет геометрии %d вершин: отправлено %d, упрощено объектов %d (%.1f с), не вошло %d (%d вершин)%s" % (
+                self.vert_budget, used, simplified, t_lod, cut, cut_v,
+                "; крупнейшие: " + ", ".join("%s %d" % (nm, k) for k, nm in sorted(dropped, reverse=True)[:5])
+                if dropped else ""))
         self.budget_cut = (cut, cut_v, simplified)
         if puts or t_end - t_all > 1.0:
             log("sync: объектов %d (отправлено %d, мешей %d, треугольников %d, %.1f МБ); меши %.1f с (картинки %.1f с), "
@@ -523,7 +532,7 @@ class SceneSync:
         sun_lid = _oid("<sun>")
         p = {"type": "point", "origin": center, "radius": ext, "center": inside(d),
              "color": self._sun["color"], "shadows": self._sun["shadows"], "specular": 1,
-             "texture": "lights/idb_outdoor" if self.sun_clouds else "lights/defaultPointLight"}
+             "texture": "lights/idb_outdoor" if self.sun_clouds and self.clouds_ok else "lights/defaultPointLight"}
         if self.lights.get(sun_lid) != p:
             cli.send("light.put", lid=sun_lid, **p)
             self.lights[sun_lid] = p
@@ -577,6 +586,25 @@ class SceneSync:
         if amb != self.ambient:
             cli.send("ambient", **amb)
             self.ambient = amb
+
+
+def provide_game_image(home, d3_game, rel="lights/asstemp2a.tga"):
+    """BFG: в его ресурсах (.resources) нет lights/asstemp2a. Если указана игра Doom 3, картинка берётся из её
+    pak000.pk4 в home\base (BFG читает оттуда TGA, как картинки сцены). True — картинка на месте."""
+    import zipfile
+    dst = os.path.join(home, "base", *rel.split("/"))
+    if os.path.isfile(dst):
+        return True
+    pak = os.path.join(d3_game or "", "base", "pak000.pk4")
+    try:
+        with zipfile.ZipFile(pak) as z:
+            data = z.read(rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(dst, "wb") as f:
+            f.write(data)
+        return True
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return False
 
 
 def _mean_rgb(img):

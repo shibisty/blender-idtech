@@ -112,7 +112,7 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
         name="Geometry budget (BFG)",
         description=("BFG keeps geometry in fixed 31 MB vertex caches and the engine is not changed: the scene is "
                      "simplified to this many vertices, large and near objects in view least"),
-        default=400000, min=10000, max=4000000, update=_on_change)
+        default=750000, min=10000, max=4000000, update=_on_change)
     settle_final: IntProperty(name="Frames (F12)", description="Frames rendered before the capture", default=2, min=1, max=60)
 
 

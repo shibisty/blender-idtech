@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.2.4"
+ADDON_VERSION = "0.2.5"
 
 _session = None
 _texture = None
@@ -63,6 +63,7 @@ def build_config_for(scene, p):
     cfg.readback = 1 if p.readback == "BACK" else 0
     cfg.extra_args = p.extra_args
     cfg.cvars = s.cvars()
+    cfg.d3_game = p.game_for("doom3")             # BFG: картинка облаков lights/asstemp2a берётся из Doom 3
     return cfg
 
 
@@ -89,6 +90,10 @@ def session_for(cfg, start=True):
         log("аддон %s: запуск %s (%s), рендер %s, карта %r, игра %s" % (
             ADDON_VERSION, cfg.exe, cfg.profile, cfg.renderer, cfg.map, cfg.game_root))
         _sync = scene_sync.SceneSync(cfg.home)
+        if cfg.profile == "doom3-bfg":
+            _sync.clouds_ok = scene_sync.provide_game_image(cfg.home, getattr(cfg, "d3_game", ""))
+            if not _sync.clouds_ok:
+                log("BFG: нет lights/asstemp2a (не указана игра Doom 3) — солнце без облаков")
         _sync_dirty = True
         _session = Session(cfg)
         _session.on_frame = _frame_ready
