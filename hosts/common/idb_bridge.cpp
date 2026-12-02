@@ -1329,6 +1329,12 @@ bool idbBridge::RenderTo( int w, int h )
 	const emptyCommand_t *cmd = renderSystem->SwapCommandBuffers( NULL, NULL, NULL, NULL );
 	cvarSystem->SetCVarString( "rs_forceFractionX", fx.c_str() );
 	cvarSystem->SetCVarString( "rs_forceFractionY", fy.c_str() );
+	// BFG never clears the colour buffer (a game level covers the screen; Doom 3 has r_clear 2, BFG only the cvar):
+	// where the Blender scene has no geometry the window would keep its last picture, e.g. the main menu
+	glDisable( GL_SCISSOR_TEST );
+	glClearColor( 0.0f, 0.0f, 0.0f, 1.0f );
+	glClear( GL_COLOR_BUFFER_BIT );
+	glEnable( GL_SCISSOR_TEST );
 	renderSystem->RenderCommandBuffers( cmd );
 	glReadBuffer( GL_BACK );
 	glPixelStorei( GL_PACK_ALIGNMENT, 1 );

@@ -107,12 +107,12 @@ T = {
         "знизу, навпроти сонця, без тіней і відблисків, такої частки кольору сонця"),
     "Light scale (r_lightScale)": ("Масштаб света (r_lightScale)", "Масштаб світла (r_lightScale)"),
     "Geometry budget (BFG)": ("Бюджет геометрии (BFG)", "Бюджет геометрії (BFG)"),
-    ("BFG keeps geometry in fixed 31 MB vertex caches and the engine is not changed: this many vertices are sent, "
-     "objects in view, large and near first; the rest of the scene is left out"): (
-        "BFG хранит геометрию в постоянных буферах по 31 МБ, движок не меняем: отправляется столько вершин — "
-        "сначала объекты в кадре, крупные и близкие; остальная сцена не попадает",
-        "BFG тримає геометрію в постійних буферах по 31 МБ, рушій не змінюємо: надсилається стільки вершин — "
-        "спершу об'єкти в кадрі, великі й близькі; решта сцени не потрапляє"),
+    ("BFG keeps geometry in fixed 31 MB vertex caches and the engine is not changed: the scene is simplified to this "
+     "many vertices, large and near objects in view least"): (
+        "BFG хранит геометрию в постоянных буферах по 31 МБ, движок не меняем: сцена упрощается до стольких вершин — "
+        "крупные и близкие объекты в кадре меньше, остальные сильнее",
+        "BFG тримає геометрію в постійних буферах по 31 МБ, рушій не змінюємо: сцена спрощується до стількох вершин — "
+        "великі й близькі об'єкти в кадрі менше, решта сильніше"),
     "Engine multiplier of all lights; 0 = engine default (Doom 3: 2, BFG: 3)": (
         "Множитель всех ламп в движке; 0 — значение движка (Doom 3: 2, BFG: 3)",
         "Множник усіх ламп у рушії; 0 — значення рушія (Doom 3: 2, BFG: 3)"),
@@ -224,8 +224,9 @@ T = {
     "idTech: scene…": ("idTech: сцена…", "idTech: сцена…"),
     "idTech: sending the scene: %s": ("idTech: отправка сцены: %s", "idTech: надсилання сцени: %s"),
     "idTech: rendering %dx%d…": ("idTech: рендер %dx%d…", "idTech: рендер %dx%d…"),
-    "idTech: %d objects did not fit the geometry budget of %s": (
-        "idTech: %d объектов не вошло в бюджет геометрии %s", "idTech: %d об'єктів не ввійшло в бюджет геометрії %s"),
+    "idTech: geometry budget of %s: %d objects simplified, %d left out": (
+        "idTech: бюджет геометрии %s: упрощено объектов %d, не вошло %d",
+        "idTech: бюджет геометрії %s: спрощено об'єктів %d, не ввійшло %d"),
     "idTech: the engine returned a %dx%d frame instead of %dx%d": (
         "idTech: движок вернул кадр %dx%d вместо %dx%d", "idTech: рушій повернув кадр %dx%d замість %dx%d"),
     "idTech: orthographic view is not supported": ("idTech: ортографический вид не поддерживается",

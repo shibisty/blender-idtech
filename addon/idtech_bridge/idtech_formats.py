@@ -3,6 +3,7 @@
 Без bpy (проверяется в tests/unit). Меш разбирает hosts/common/idb_bridge.cpp (idbBridge::BuildModel),
 материал — парсер материалов движка (idMaterial::Parse), TGA — загрузчик картинок движка (LoadTGA).
 """
+import math
 import os
 import struct
 
@@ -24,6 +25,76 @@ def weld(vx):
     rows = v.view(np.dtype((np.void, v.dtype.itemsize * v.shape[1]))).ravel()
     _, first, inv = np.unique(rows, return_index=True, return_inverse=True)
     return v[first], inv.reshape(-1)
+
+
+def _rows(a):
+    a = np.ascontiguousarray(a)
+    return a.view(np.dtype((np.void, a.dtype.itemsize * a.shape[1]))).ravel()
+
+
+def cluster(verts, idx, origin, cell):
+    """Упрощение кластеризацией вершин (Rossignac–Borrel). Позиции раскладываются по ячейкам сетки (шаг cell, начало
+    origin); вершины одной ячейки с близкими st и нормалью сливаются, позиция у всех вершин ячейки — средняя по ячейке
+    (части с разными материалами стыкуются без щелей). Треугольник, у которого две вершины попали в одну ячейку,
+    выпадает. verts (N, 8), idx (M,) -> (verts, idx uint32) без неиспользуемых вершин."""
+    idx = np.asarray(idx, dtype=np.int64)
+    q = np.floor((verts[:, :3] - origin) / cell).astype(np.int64)
+    _, cid = np.unique(_rows(q), return_inverse=True)
+    cid = cid.reshape(-1)
+    t = cid[idx].reshape(-1, 3)
+    keep = (t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])
+    if not keep.any():
+        return verts[:0], np.zeros(0, np.uint32)
+    key = np.concatenate([cid[:, None], np.round(verts[:, 3:5] * 64.0).astype(np.int64),
+                          np.round(verts[:, 5:8] * 2.0).astype(np.int64)], axis=1)
+    _, gid = np.unique(_rows(key), return_inverse=True)
+    gid = gid.reshape(-1)
+    ng, nc = int(gid.max()) + 1, int(cid.max()) + 1
+    gcnt = np.bincount(gid, minlength=ng).astype(np.float64)
+    ccnt = np.bincount(cid, minlength=nc).astype(np.float64)
+    out = np.empty((ng, 8), np.float32)
+    for c in range(3, 8):
+        out[:, c] = np.bincount(gid, weights=verts[:, c], minlength=ng) / gcnt
+    cpos = np.stack([np.bincount(cid, weights=verts[:, c], minlength=nc) / ccnt for c in range(3)], axis=1)
+    gcell = np.empty(ng, np.int64)
+    gcell[gid] = cid
+    out[:, :3] = cpos[gcell]
+    nrm = out[:, 5:8]
+    nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
+    tri = gid[idx].reshape(-1, 3)[keep]
+    used, inv = np.unique(tri, return_inverse=True)
+    return out[used], inv.reshape(-1).astype(np.uint32)
+
+
+def decimate(surfaces, target, steps=7):
+    """[(имя, verts, idx)] -> не больше target вершин в сумме (одна сетка ячеек на весь объект). Пустые части
+    выбрасываются; если объект не упрощается до target, возвращается []."""
+    n = sum(len(s[1]) for s in surfaces)
+    if n <= target:
+        return surfaces
+    if target <= 0:
+        return []
+    pts = np.concatenate([s[1][:, :3] for s in surfaces])
+    origin = pts.min(axis=0)
+    diag = float(np.linalg.norm(pts.max(axis=0) - origin)) or 1.0
+
+    def run(cell):
+        res = [(name,) + cluster(v, i, origin, cell) for name, v, i in surfaces]
+        return [r for r in res if len(r[2])]
+
+    lo, hi, best = diag / 2048.0, diag, None
+    for _ in range(steps):
+        mid = math.sqrt(lo * hi)
+        res = run(mid)
+        if sum(len(r[1]) for r in res) > target:
+            lo = mid
+        else:
+            hi, best = mid, res
+    if best is None:
+        best = run(hi)
+        if sum(len(r[1]) for r in best) > target:
+            return []
+    return best
 
 
 def split_surface(vx, corners):

@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.2.1"
+ADDON_VERSION = "0.2.2"
 
 _session = None
 _texture = None
@@ -279,9 +279,9 @@ class IDB_RenderEngine(bpy.types.RenderEngine):
             log("F12: ошибка отправки сцены: %s" % e)
             self.report({"ERROR"}, i18n.tr("idTech: sending the scene: %s", i18n.err(e)))
             return
-        if _sync is not None and _sync.budget_cut[0]:
-            self.report({"WARNING"}, i18n.tr("idTech: %d objects did not fit the geometry budget of %s", _sync.budget_cut[0],
-                                             cfg.profile))
+        if _sync is not None and (_sync.budget_cut[0] or _sync.budget_cut[2]):
+            self.report({"INFO"}, i18n.tr("idTech: geometry budget of %s: %d objects simplified, %d left out",
+                                          cfg.profile, _sync.budget_cut[2], _sync.budget_cut[0]))
         self.update_stats("", i18n.tr("idTech: rendering %dx%d…", w, h))
         try:
             fw, fh, data = sess.render_still(w, h, cam, settle=s.settle_final, gamma=s.gamma, env=scene_env(scene))

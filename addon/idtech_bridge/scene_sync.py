@@ -71,10 +71,11 @@ class SceneSync:
         self._pending_materials = []
         # Бюджет геометрии (вершин; 0 — без ограничения). BFG держит геометрию в постоянных буферах по 31 МБ
         # (renderer/VertexCache.h), движок мы не меняем — значит, отправляем ему сцену, которая туда помещается:
-        # сначала объекты в кадре, крупные и близкие, потом остальные (они дают тени), пока хватает бюджета.
+        # объекты упрощаются (кластеризация вершин), крупные и близкие в кадре — меньше, вне кадра (только тени) —
+        # сильнее; LOD, как у игр того времени.
         self.vert_budget = 0
         self.view = None                # (матрица мир -> clip 4x4, позиция камеры) — для порядка объектов
-        self.budget_cut = (0, 0)        # (не отправлено объектов, их вершин по оценке)
+        self.budget_cut = (0, 0, 0)     # (не отправлено объектов, их вершин, упрощено объектов)
 
     # --- картинки ------------------------------------------------------------------------------
 
@@ -266,13 +267,8 @@ class SceneSync:
             if ob.type not in ("MESH", "CURVE", "SURFACE", "META", "FONT"):
                 continue
             geom.append((_oid(key), ob, inst.matrix_world.copy()))
-        used, cut, cut_v = 0, 0, 0
-        for oid, ob, mw, est in self._budget_order(geom):
-            if self.vert_budget and used + est > self.vert_budget:
-                cut, cut_v = cut + 1, cut_v + est
-                continue
-            seen.add(oid)
-            self._grow_bounds(ob, mw)
+        kept, pend = 0, []
+        for oid, ob, mw, weight in self._budget_order(geom):
             loc, rot, sv = mw.decompose()
             scl = (round(float(sv.x), 6), round(float(sv.y), 6), round(float(sv.z), 6))
             xform = (coords.vec(loc, self.units), coords.axis(rot.to_matrix()), scl,
@@ -282,34 +278,47 @@ class SceneSync:
                 if old[1] != xform:
                     cli.send("object.xform", oid=oid, origin=xform[0], axis=xform[1])
                     self.objects[oid] = (old[0], xform, old[2])
-                used += old[2]
+                seen.add(oid)
+                self._grow_bounds(ob, mw)
+                kept += old[2]
                 continue
             mkey = (ob.data.as_pointer(), scl) if ob.type == "MESH" and not ob.modifiers else None
             if mkey is not None and mkey in by_mesh:
-                data, h, nv = by_mesh[mkey]
+                surfs = by_mesh[mkey]
             else:
                 t0 = time.perf_counter()
                 surfs = self._mesh_surfaces(ob, scl)
                 t_mesh += time.perf_counter() - t0
-                data = fmt.mesh(surfs) if surfs else None
-                h = hashlib.sha1(data).digest() if data else None
-                nv = sum(len(s[1]) for s in surfs)
                 tris += sum(len(s[2]) for s in surfs) // 3
                 if mkey is not None:
-                    by_mesh[mkey] = (data, h, nv)
-            if data is None:
-                continue
-            if self.vert_budget and used + nv > self.vert_budget:
-                seen.discard(oid)
-                cut, cut_v = cut + 1, cut_v + nv
+                    by_mesh[mkey] = surfs
+            if surfs:
+                pend.append((oid, ob, mw, xform, old, surfs, sum(len(s[1]) for s in surfs), weight))
+        # бюджет: что не помещается целиком — упрощается, тем сильнее, чем меньше объект в кадре
+        t0 = time.perf_counter()
+        used, cut, cut_v, simplified = kept, 0, 0, 0
+        for (oid, ob, mw, xform, old, surfs, n, _w), target in zip(pend, self._allocate(pend, kept)):
+            if target is not None:
+                low = fmt.decimate(surfs, target) if target >= 8 else []
+                if low or used + n > self.vert_budget:
+                    surfs = low                 # иначе (не упрощается, напр. куб) — целиком, раз ещё помещается
+                    simplified += 1
+            nv = sum(len(s[1]) for s in surfs)
+            if not surfs or (self.vert_budget and used + nv > self.vert_budget):
+                cut, cut_v = cut + 1, cut_v + n
                 continue
             used += nv
+            seen.add(oid)
+            self._grow_bounds(ob, mw)
+            data = fmt.mesh(surfs)
+            h = hashlib.sha1(data).digest()
             if old is None or old[0] != h or old[1][3] != xform[3]:
                 puts.append(("object.put", data, {"oid": oid, "origin": xform[0], "axis": xform[1], "shadow": xform[3]}))
                 self.objects[oid] = (h, xform, nv)
             elif old[1] != xform:
                 cli.send("object.xform", oid=oid, origin=xform[0], axis=xform[1])
                 self.objects[oid] = (h, xform, nv)
+        t_lod = time.perf_counter() - t0
         t_send = time.perf_counter()
         errors = self._flush_materials(cli)
         if puts:
@@ -322,10 +331,10 @@ class SceneSync:
         self._send_lights(cli, seen_l)
         self._send_world(cli, depsgraph.scene)
         t_end = time.perf_counter()
-        if cut and self.budget_cut != (cut, cut_v):
-            log("бюджет геометрии %d вершин: отправлено %d, не вошло объектов %d (~%d вершин)" % (
-                self.vert_budget, used, cut, cut_v))
-        self.budget_cut = (cut, cut_v)
+        if (cut or simplified) and self.budget_cut != (cut, cut_v, simplified):
+            log("бюджет геометрии %d вершин: отправлено %d, упрощено объектов %d (%.1f с), не вошло %d (%d вершин)" % (
+                self.vert_budget, used, simplified, t_lod, cut, cut_v))
+        self.budget_cut = (cut, cut_v, simplified)
         if puts or t_end - t_all > 1.0:
             log("sync: объектов %d (отправлено %d, мешей %d, треугольников %d, %.1f МБ); меши %.1f с (картинки %.1f с), "
                 "хост %.1f с, всего %.1f с" % (len(seen), len(puts), len(by_mesh), tris,
@@ -334,33 +343,49 @@ class SceneSync:
         return len(puts)
 
     def _budget_order(self, geom):
-        """[(oid, ob, mw, оценка вершин)]: без бюджета — как есть; с бюджетом — сначала в кадре, по угловому размеру."""
+        """[(oid, ob, mw, вес)]: вес — угловой размер объекта (радиус / расстояние до камеры), вне кадра — x0.15;
+        с бюджетом список по убыванию веса."""
         if not self.vert_budget:
-            return [(oid, ob, mw, 0) for oid, ob, mw in geom]
+            return [(oid, ob, mw, 1.0) for oid, ob, mw in geom]
         vp, eye = self.view if self.view is not None else (None, None)
         scored = []
         for oid, ob, mw in geom:
-            old = self.objects.get(oid)
-            if old is not None:
-                est = old[2]
-            elif ob.type == "MESH":
-                est = len(ob.data.vertices)     # нижняя оценка: швы UV и острые рёбра добавят вершин
-            else:
-                est = 0
             pts = [mw @ mathutils.Vector(c) for c in ob.bound_box]
             centre = sum(pts, mathutils.Vector()) / 8.0
-            radius = max((p - centre).length for p in pts)
-            inside = True
-            size = radius
+            radius = max(max((p - centre).length for p in pts), 1e-6)
+            w = radius
             if vp is not None:
                 clip = [vp @ p.to_4d() for p in pts]
                 inside = not (all(c.w <= 0.0 for c in clip) or all(c.x < -c.w for c in clip) or
                               all(c.x > c.w for c in clip) or all(c.y < -c.w for c in clip) or
                               all(c.y > c.w for c in clip))
-                size = radius / max((centre - eye).length, 1e-3)
-            scored.append(((0 if inside else 1, -size), (oid, ob, mw, est)))
-        scored.sort(key=lambda t: t[0])
-        return [r for _, r in scored]
+                w = radius / max((centre - eye).length, radius * 0.5)
+                if not inside:
+                    w *= 0.15
+            scored.append((oid, ob, mw, w))
+        scored.sort(key=lambda r: -r[3])
+        return scored
+
+    def _allocate(self, pend, kept):
+        """Целевое число вершин на объект (None — целиком): min(1, k x вес) от его вершин, k — чтобы уложиться."""
+        if not self.vert_budget:
+            return [None] * len(pend)
+        room = self.vert_budget - kept
+        ns = np.array([p[6] for p in pend], np.float64)
+        if ns.sum() <= room:
+            return [None] * len(pend)
+        if room <= 0:
+            return [0] * len(pend)
+        ws = np.array([max(p[7], 1e-9) for p in pend], np.float64)
+        lo, hi = 0.0, 1.0 / ws.min()
+        for _ in range(60):
+            k = 0.5 * (lo + hi)
+            if (ns * np.minimum(1.0, k * ws)).sum() > room * 0.97:
+                hi = k
+            else:
+                lo = k
+        r = np.minimum(1.0, lo * ws)
+        return [None if x >= 1.0 else int(n * x) for n, x in zip(ns, r)]
 
     def sync_lights(self, cli, depsgraph):
         """Быстрый проход, когда поменялись только лампы."""

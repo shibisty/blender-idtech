@@ -93,24 +93,36 @@ class SceneSyncTest(unittest.TestCase):
         self.assertAlmostEqual(float(v[:, 1].max()), U, 3)
 
     def test_vertex_budget(self):
-        """BFG: бюджет вершин — сначала объект в кадре, остальное не отправляется (и снимается с хоста)."""
-        bpy.ops.mesh.primitive_cube_add(location=(0.0, 0.0, 0.0))
-        bpy.ops.mesh.primitive_cube_add(location=(0.0, 0.0, -50.0))          # за камерой
+        """BFG: бюджет вершин — сфера в кадре упрощается, всё вместе укладывается в бюджет."""
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, location=(0.0, 0.0, 2.0))
         cam = bpy.data.objects["Camera"]
         proj = cam.calc_matrix_camera(depsgraph(), x=640, y=360)
         self.sync.view = (proj @ cam.matrix_world.inverted(), cam.matrix_world.translation.copy())
-        self.sync.vert_budget = 50                                           # куб — 24 вершины: войдут два из трёх
+        self.sync.vert_budget = 1200
         self.sync.sync(self.cli, depsgraph())
         self.flush()
-        self.assertEqual(len(cmds(self.state, "object.put")), 2)
-        self.assertEqual(self.sync.budget_cut[0], 1)
-        far = scene_sync._oid("Cube.002")
-        self.assertNotIn(far, self.sync.objects)
-        self.sync.vert_budget = 24
+        meshes = self.meshes()
+        total = sum(len(v) for surfs in meshes for _, v, _ in surfs)
+        self.assertEqual(len(meshes), 2)                                     # куб и сфера
+        self.assertLessEqual(total, 1200)
+        self.assertGreater(total, 300)
+        self.assertGreaterEqual(self.sync.budget_cut[2], 1)
+        self.sync.vert_budget = 20                                           # и куб, и сфера не помещаются
         self.sync.sync(self.cli, depsgraph())
         self.flush()
-        self.assertEqual(len(self.sync.objects), 1)
-        self.assertEqual(len(cmds(self.state, "object.remove")), 1)
+        self.assertLessEqual(sum(o[2] for o in self.sync.objects.values()), 20)
+
+    def test_decimate_closed(self):
+        """Кластеризация: меньше вершин, индексы в пределах, нормали единичные."""
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32)
+        ob = bpy.context.active_object
+        surfs = self.sync._mesh_surfaces(ob, (1.0, 1.0, 1.0))
+        low = fmt.decimate(surfs, 500)
+        n = sum(len(v) for _, v, _ in low)
+        self.assertTrue(0 < n <= 500)
+        for _, v, i in low:
+            self.assertLess(int(i.max()), len(v))
+            self.assertTrue(np.allclose(np.linalg.norm(v[:, 5:8], axis=1), 1.0, atol=1e-4))
 
     def test_delete_removes(self):
         self.sync.sync(self.cli, depsgraph())
