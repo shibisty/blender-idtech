@@ -312,11 +312,16 @@ class SceneSync:
         t0 = time.perf_counter()
         used, cut, cut_v, simplified = kept, 0, 0, 0
         dropped, shrunk = [], []
-        for (oid, ob, mw, xform, old, surfs, n, _w), target in zip(pend, self._allocate(pend, kept)):
+        for (oid, ob, mw, xform, old, surfs, n, w), target in zip(pend, self._allocate(pend, kept)):
             if target is not None:
                 low = fmt.decimate(surfs, target, max_cell=LOD_MAX_CELL * self.units) if target >= 8 else []
                 room = self.vert_budget - used
-                if sum(len(s[1]) for s in low) > room and room >= 8:
+                got = sum(len(s[1]) for s in low)
+                if got > target * 1.5 and target >= 8:
+                    # предел ячейки не даёт ужать (кипарис: 43 тыс. -> 38 тыс. вместо доли) — грубее, иначе такой
+                    # объект съедает бюджет, и выпадают другие
+                    low = fmt.decimate(surfs, target)
+                elif got > room and room >= 8:
                     # предел ячейки не пускает (мостовая Bistro: сотни тысяч вершин) — грубее, но не выбрасывать
                     low = fmt.decimate(surfs, min(target, room))
                 if low or used + n > self.vert_budget:
@@ -325,7 +330,7 @@ class SceneSync:
             nv = sum(len(s[1]) for s in surfs)
             if not surfs or (self.vert_budget and used + nv > self.vert_budget):
                 cut, cut_v = cut + 1, cut_v + n
-                dropped.append((n, ob.name))
+                dropped.append((n, ob.name, w))
                 continue
             used += nv
             if target is not None:
@@ -356,7 +361,9 @@ class SceneSync:
         if (cut or simplified) and self.budget_cut != (cut, cut_v, simplified):
             log("бюджет геометрии %d вершин: отправлено %d, упрощено объектов %d (%.1f с), не вошло %d (%d вершин)%s" % (
                 self.vert_budget, used, simplified, t_lod, cut, cut_v,
-                "; крупнейшие: " + ", ".join("%s %d" % (nm, k) for k, nm in sorted(dropped, reverse=True)[:5])
+                "; крупнейшие: " + ", ".join("%s %d" % (nm, k) for k, nm, _ in sorted(dropped, reverse=True)[:5]) +
+                "; важнейшие в кадре: " + ", ".join("%s %d (вес %.3f)" % (nm, k, ww) for k, nm, ww in
+                                                    sorted(dropped, key=lambda d: -d[2])[:8])
                 if dropped else ""))
             log("бюджет: крупнейшие упрощённые: " + ", ".join(
                 "%s %d->%d" % (nm, k, v) for k, v, nm in sorted(shrunk, reverse=True)[:8]))
