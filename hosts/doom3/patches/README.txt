@@ -4,4 +4,7 @@ Rule: only what the tree needs to compile and link with a modern MSVC; renderer 
 Settings that need no source change go to compat/idb.override.props instead (DxErr.h, DxErr.lib,
 legacy_stdio_definitions.lib, /SAFESEH:NO, warnings not as errors).
 
-None yet: the first build on the user's machine decides (send build\Win32\Release\build_engine.log).
+0001-cxx11-literal-suffix.patch   "text"MACRO (S_COLOR_RED in idlib/math/Simd.cpp, S_COLOR_WHITE in game and d3xp
+                                  SysCmds.cpp, TYPE_INFO_GEN_VERSION / SOURCE_CODE_BASE_FOLDER in TypeInfo) is a
+                                  user-defined literal suffix since C++11 (C3688): a space between the literal and
+                                  the macro, the same strings. All 10 places found by a scan of the tree.

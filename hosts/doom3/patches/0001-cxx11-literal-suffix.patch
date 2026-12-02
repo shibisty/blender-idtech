@@ -1,0 +1,94 @@
+diff --git a/neo/TypeInfo/TypeInfoGen.cpp b/neo/TypeInfo/TypeInfoGen.cpp
+index e8f82c0..bbd832a 100644
+--- a/neo/TypeInfo/TypeInfoGen.cpp
++++ b/neo/TypeInfo/TypeInfoGen.cpp
+@@ -802,7 +802,7 @@ void idTypeInfoGen::CreateTypeInfo( const char *path ) {
+ 	idFileList *files;
+ 	idParser src;
+ 
+-	common->Printf( "Type Info Generator v"TYPE_INFO_GEN_VERSION" (c) 2004 id Software\n" );
++	common->Printf( "Type Info Generator v" TYPE_INFO_GEN_VERSION" (c) 2004 id Software\n" );
+ 	common->Printf( "%s\n", path );
+ 
+ 	files = fileSystem->ListFilesTree( path, ".cpp" );
+@@ -904,7 +904,7 @@ void idTypeInfoGen::WriteTypeInfo( const char *fileName ) const {
+ 		"/*\n"
+ 		"===================================================================================\n"
+ 		"\n"
+-		"\tThis file has been generated with the Type Info Generator v"TYPE_INFO_GEN_VERSION" (c) 2004 id Software\n"
++		"\tThis file has been generated with the Type Info Generator v" TYPE_INFO_GEN_VERSION" (c) 2004 id Software\n"
+ 		"\n"
+ 		"\t%d constants\n"
+ 		"\t%d enums\n"
+diff --git a/neo/TypeInfo/main.cpp b/neo/TypeInfo/main.cpp
+index da348e4..3fab78d 100644
+--- a/neo/TypeInfo/main.cpp
++++ b/neo/TypeInfo/main.cpp
+@@ -269,15 +269,15 @@ int main( int argc, char** argv ) {
+ 	generator = new idTypeInfoGen;
+ 
+ 	if ( argc > 1 ) {
+-		sourcePath = idStr( "../"SOURCE_CODE_BASE_FOLDER"/" ) + argv[1];
++		sourcePath = idStr( "../" SOURCE_CODE_BASE_FOLDER"/" ) + argv[1];
+ 	} else {
+-		sourcePath = "../"SOURCE_CODE_BASE_FOLDER"/game";
++		sourcePath = "../" SOURCE_CODE_BASE_FOLDER"/game";
+ 	}
+ 
+ 	if ( argc > 2 ) {
+-		fileName = idStr( "../"SOURCE_CODE_BASE_FOLDER"/" ) + argv[2];
++		fileName = idStr( "../" SOURCE_CODE_BASE_FOLDER"/" ) + argv[2];
+ 	} else {
+-		fileName = "../"SOURCE_CODE_BASE_FOLDER"/game/gamesys/GameTypeInfo.h";
++		fileName = "../" SOURCE_CODE_BASE_FOLDER"/game/gamesys/GameTypeInfo.h";
+ 	}
+ 
+ 	if ( argc > 3 ) {
+diff --git a/neo/d3xp/gamesys/SysCmds.cpp b/neo/d3xp/gamesys/SysCmds.cpp
+index 7b32cef..d745e7d 100644
+--- a/neo/d3xp/gamesys/SysCmds.cpp
++++ b/neo/d3xp/gamesys/SysCmds.cpp
+@@ -129,7 +129,7 @@ void Cmd_ListSpawnArgs_f( const idCmdArgs &args ) {
+ 
+ 	for ( i = 0; i < ent->spawnArgs.GetNumKeyVals(); i++ ) {
+ 		const idKeyValue *kv = ent->spawnArgs.GetKeyVal( i );
+-		gameLocal.Printf( "\"%s\"  "S_COLOR_WHITE"\"%s\"\n", kv->GetKey().c_str(), kv->GetValue().c_str() );
++		gameLocal.Printf( "\"%s\"  " S_COLOR_WHITE"\"%s\"\n", kv->GetKey().c_str(), kv->GetValue().c_str() );
+ 	}
+ }
+ 
+diff --git a/neo/game/gamesys/SysCmds.cpp b/neo/game/gamesys/SysCmds.cpp
+index 0235745..35232b5 100644
+--- a/neo/game/gamesys/SysCmds.cpp
++++ b/neo/game/gamesys/SysCmds.cpp
+@@ -129,7 +129,7 @@ void Cmd_ListSpawnArgs_f( const idCmdArgs &args ) {
+ 
+ 	for ( i = 0; i < ent->spawnArgs.GetNumKeyVals(); i++ ) {
+ 		const idKeyValue *kv = ent->spawnArgs.GetKeyVal( i );
+-		gameLocal.Printf( "\"%s\"  "S_COLOR_WHITE"\"%s\"\n", kv->GetKey().c_str(), kv->GetValue().c_str() );
++		gameLocal.Printf( "\"%s\"  " S_COLOR_WHITE"\"%s\"\n", kv->GetKey().c_str(), kv->GetValue().c_str() );
+ 	}
+ }
+ 
+diff --git a/neo/idlib/math/Simd.cpp b/neo/idlib/math/Simd.cpp
+index d887052..84e572c 100644
+--- a/neo/idlib/math/Simd.cpp
++++ b/neo/idlib/math/Simd.cpp
+@@ -1498,7 +1498,7 @@ void TestMemcpy( void ) {
+ 		p_simd->Memcpy( test1, test0, 8192 );
+ 		for ( j = 0; j < i; j++ ) {
+ 			if ( test1[j] != test0[j] ) {
+-				idLib::common->Printf( "   simd->Memcpy() "S_COLOR_RED"X\n" );
++				idLib::common->Printf( "   simd->Memcpy() " S_COLOR_RED"X\n" );
+ 				return;
+ 			}
+ 		}
+@@ -1524,7 +1524,7 @@ void TestMemset( void ) {
+ 			p_simd->Memset( test, j, i );
+ 			for ( k = 0; k < i; k++ ) {
+ 				if ( test[k] != (byte)j ) {
+-					idLib::common->Printf( "   simd->Memset() "S_COLOR_RED"X\n" );
++					idLib::common->Printf( "   simd->Memset() " S_COLOR_RED"X\n" );
+ 					return;
+ 				}
+ 			}
