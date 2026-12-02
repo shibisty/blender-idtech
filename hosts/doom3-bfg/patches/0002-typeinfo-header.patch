@@ -1,0 +1,35 @@
+diff --git a/neo/d3xp/gamesys/TypeInfo.h b/neo/d3xp/gamesys/TypeInfo.h
+new file mode 100644
+index 0000000..4664517
+--- /dev/null
++++ b/neo/d3xp/gamesys/TypeInfo.h
+@@ -0,0 +1,29 @@
++/*
++===========================================================================
++
++Doom 3 BFG Edition GPL Source Code
++
++This header is missing from the GPL release (it came with the TypeInfo tool, which was not released for BFG).
++Declarations as in Doom 3 GPL neo/game/gamesys/TypeInfo.h; the functions are used only with
++ID_DEBUG_MEMORY / ID_DEBUG_UNINITIALIZED_MEMORY, which the Release build does not define.
++Added by blender-idtech (hosts/doom3-bfg/patches/0002).
++
++===========================================================================
++*/
++
++#ifndef __SYS_TYPEINFO_H__
++#define __SYS_TYPEINFO_H__
++
++const char *	GetTypeVariableName( const char *typeName, int offset );
++
++void			PrintType( const void *typePtr, const char *typeName );
++void			WriteTypeToFile( idFile *fp, const void *typePtr, const char *typeName );
++void			InitTypeVariables( const void *typePtr, const char *typeName, int value );
++
++void			ListTypeInfo_f( const idCmdArgs &args );
++
++void			WriteGameState_f( const idCmdArgs &args );
++void			CompareGameState_f( const idCmdArgs &args );
++void			TestSaveGame_f( const idCmdArgs &args );
++
++#endif /* !__SYS_TYPEINFO_H__ */
