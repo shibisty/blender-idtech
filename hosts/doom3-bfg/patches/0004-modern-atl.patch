@@ -1,0 +1,33 @@
+diff --git a/neo/idlib/sys/sys_includes.h b/neo/idlib/sys/sys_includes.h
+index 9aea3ff..32b5eae 100644
+--- a/neo/idlib/sys/sys_includes.h
++++ b/neo/idlib/sys/sys_includes.h
+@@ -44,7 +44,8 @@ If you have questions concerning this license or the applicable additional terms
+ #ifndef _D3SDK
+ #ifndef GAME_DLL
+ 
+-#define WINVER				0x501
++// idb: 0x601 (Windows 7) instead of 0x501 (XP): the ATL of VS2022+ calls LCMapStringEx (WINVER >= 0x600)
++#define WINVER				0x601
+ 
+ #include <winsock2.h>
+ #include <mmsystem.h>
+diff --git a/neo/sys/win32/win_shared.cpp b/neo/sys/win32/win_shared.cpp
+index 5c371fb..8c5f83f 100644
+--- a/neo/sys/win32/win_shared.cpp
++++ b/neo/sys/win32/win_shared.cpp
+@@ -41,11 +41,14 @@ If you have questions concerning this license or the applicable additional terms
+ #undef StrCmpN
+ #undef StrCmpNI
+ #undef StrCmpI
++// idb: idlib defines nullptr as idNullPtr() (sys_types.h); the ATL of VS2022+ uses the nullptr keyword
++#undef nullptr
+ #include <atlbase.h>
+ 
+ #include <comdef.h>
+ #include <comutil.h>
+ #include <Wbemidl.h>
++#define nullptr	idNullPtr()
+ 
+ #pragma comment (lib, "wbemuuid.lib")
+ 

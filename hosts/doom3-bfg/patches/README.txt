@@ -12,3 +12,7 @@ Rule: only what the tree needs to compile and link with a modern MSVC; renderer 
                                   PRESSYN, __FILE__ in doomclassic) is a user-defined literal suffix since C++11
                                   (C3688): a space between the literal and the macro, the same strings. All 14 places
                                   found by a scan of the tree, not one build error at a time.
+0004-modern-atl.patch              sys/win32/win_shared.cpp includes <atlbase.h> (WMI video memory query). The ATL of
+                                  VS2022+ calls LCMapStringEx (WINVER >= 0x600, the tree has 0x501 -> 0x601, Windows 7)
+                                  and compares with the nullptr keyword, which idlib redefines as idNullPtr()
+                                  (sys_types.h): #undef around the ATL/COM headers of that one file.
