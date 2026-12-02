@@ -5,6 +5,8 @@
      - compat lib folder (IdbCompatLib): an empty DxErr.lib for _DoomDLL.props, used only if the DirectX SDK is absent;
      - legacy_stdio_definitions.lib: old static libraries of the tree (openal32.lib, eaxguid.lib) against the UCRT;
      - /SAFESEH:NO: the same libraries have no safe exception handler tables;
+     - ID_ENFORCE_KEY=0 (framework/BuildDefines.h leaves it to the build): without a CD key file the GPL engine skips
+       the command line (so +idb_pump never runs) and opens the main menu with the key dialog; Steam copies have no key;
      - warnings are not errors, multi-process compile. -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemDefinitionGroup>
@@ -12,6 +14,7 @@
       <TreatWarningAsError>false</TreatWarningAsError>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <MinimalRebuild>false</MinimalRebuild>
+      <PreprocessorDefinitions>ID_ENFORCE_KEY=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <Link>
       <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories);$(IdbCompatLib)</AdditionalLibraryDirectories>
@@ -25,6 +28,7 @@
       <ClCompile>
         <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)include;%(ClCompile.AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
         <TreatWarningAsError>false</TreatWarningAsError>
+        <PreprocessorDefinitions>ID_ENFORCE_KEY=0;%(ClCompile.PreprocessorDefinitions)</PreprocessorDefinitions>
       </ClCompile>
     </ItemGroup>
   </Target>

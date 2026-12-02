@@ -606,6 +606,21 @@ void idbBridge::CmdCvar( int id, const idb_json &j )
 // ---------------------------------------------------------------------------------------------
 // Materials
 
+// A material decl from text. Not CreateNewDecl: in both GPL trees idDeclLocal's constructor leaves `self`
+// uninitialised and CreateNewDecl (an editor path) calls AllocateSelf on it -> crash (BFG, DeclManager.cpp 1415).
+// FindType with makeDefault is the path every missing material takes (implicit decl, self = NULL); its text is then
+// replaced and the decl re-parsed on the next FindMaterial.
+static void idb_define_material( const char *name, const idStr &body )
+{
+	idStr text = va( "material %s ", name );
+	text += body;
+	idDecl *decl = const_cast<idDecl *>( declManager->FindType( DECL_MATERIAL, name, true ) );
+	if ( decl ) {
+		decl->SetText( text.c_str() );
+		decl->Invalidate();
+	}
+}
+
 // Lights for the Blender sun and world colour: projection _white, no falloff (the engine's own images).
 void idbBridge::DefineBuiltinMaterials()
 {
@@ -614,11 +629,7 @@ void idbBridge::DefineBuiltinMaterials()
 		{ "lights/idb_ambient",	"{\n\tambientLight\n\tlightFalloffImage _noFalloff\n\t{\n\t\tmap _white\n\t\tcolored\n\t\tzeroClamp\n\t}\n}\n" },
 	};
 	for ( int i = 0; i < 2; i++ ) {
-		idDecl *decl = declManager->CreateNewDecl( DECL_MATERIAL, defs[i][0], "materials/idb_bridge.mtr" );
-		idStr text = va( "material %s ", defs[i][0] );
-		text += defs[i][1];
-		decl->SetText( text.c_str() );
-		decl->Invalidate();
+		idb_define_material( defs[i][0], defs[i][1] );
 	}
 }
 
@@ -631,12 +642,7 @@ void idbBridge::CmdMaterial( int id, const idb_json &j, const unsigned char *dat
 	}
 	idStr body;
 	body.Append( (const char *)data, (int)size );
-	idStr text = va( "material %s ", name.c_str() );
-	text += body;
-
-	idDecl *decl = declManager->CreateNewDecl( DECL_MATERIAL, name.c_str(), "materials/idb_scene.mtr" );
-	decl->SetText( text.c_str() );
-	decl->Invalidate();
+	idb_define_material( name.c_str(), body );
 	const idMaterial *mat = declManager->FindMaterial( name.c_str() );
 	if ( !mat || !mat->IsValid() ) {
 		ReplyError( id, va( "material %s did not parse", name.c_str() ) );
