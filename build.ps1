@@ -5,7 +5,8 @@
 .DESCRIPTION
   1. Проверяет git и Visual Studio 2022 (или новее) с C++ для Win32 (набор v143, без него — самый новый: VS2026 — v145).
      Doom 3: нужен компонент MFC (DOOM3.exe собирается с редакторами, Release линкует nafxcw.lib).
-     BFG: нужен DirectX SDK (June 2010) — XAudio2 2.7 и X3DAudio (переменная окружения DXSDK_DIR).
+     BFG: нужен DirectX SDK (June 2010) — XAudio2 2.7 и X3DAudio: -DxSdk, переменная DXSDK_DIR или копия SDK
+     в соседнем blender-xray (museum\soc-1.0\Sources\Externals\DXSDK_Jun2010, x86).
   2. Исходники — подмодули git (коммиты закреплены в этом репозитории):
        museum\doom3       — id-Software/DOOM-3     @ a9c49da (релиз GPL 22.11.2011)
        museum\doom3-bfg   — id-Software/DOOM-3-BFG @ 1caba19 (релиз GPL 26.11.2012 + правка заголовков 2015)
@@ -32,6 +33,8 @@ param(
     [string] $BfgGame = '',
     # каталог с локальными клонами id-Software (DOOM-3, DOOM-3-BFG)
     [string] $Sources = 'C:\OSPanel6\home\idtech',
+    # DirectX SDK (June 2010): папка с Include\XAudio2.h и Lib (x86); пусто — DXSDK_DIR или соседний blender-xray
+    [string] $DxSdk = '',
     [switch] $NoFetch,
     [switch] $Rebuild
 )
@@ -141,9 +144,16 @@ if ($BuildD3) {
     }
 }
 if ($BuildBfg) {
-    $dx = $env:DXSDK_DIR
-    if ($dx -and (Test-Path (Join-Path $dx 'Include\xaudio2.h'))) {
-        Ok "DirectX SDK: $dx"
+    $dx = $null
+    foreach ($c in @($DxSdk, $env:DXSDK_DIR, (Join-Path (Split-Path $Root) 'blender-xray\museum\soc-1.0\Sources\Externals\DXSDK_Jun2010'))) {
+        if ($c -and (Test-Path (Join-Path $c 'Include\xaudio2.h'))) { $dx = (Resolve-Path $c).Path.TrimEnd('\'); break }
+    }
+    if ($dx) {
+        # установленный SDK: Lib\x86; копия в дереве X-Ray: Lib (только x86)
+        $DxLib = Join-Path $dx 'Lib\x86'
+        if (-not (Test-Path (Join-Path $DxLib 'X3DAudio.lib'))) { $DxLib = Join-Path $dx 'Lib' }
+        if (-not (Test-Path (Join-Path $DxLib 'X3DAudio.lib'))) { Fail "в $dx нет Lib\x86\X3DAudio.lib и Lib\X3DAudio.lib" }
+        Ok "DirectX SDK: $dx (библиотеки: $DxLib)"
     } else {
         $BuildBfg = $false
         Missing 'Doom 3 BFG' ('Doom 3 BFG: нет DirectX SDK (June 2010) — XAudio2 2.7 и X3DAudio из него (переменная DXSDK_DIR). ' +
@@ -245,7 +255,8 @@ if ($BuildBfg) {
     $override = Join-Path $HostB 'compat\idb.override.props'
     $log1 = Join-Path $Out 'build_engine.log'
     Info "Doom3BFG_idb.exe (idLib, d3xp, external, amplitude, doomclassic), лог: $log1"
-    if ((Run $msbuild (@($dst, "/t:$target", "/p:SolutionDir=$Neo\", "/p:ForceImportAfterCppTargets=$override") + $common + @("/flp:LogFile=$log1;Verbosity=normal"))) -ne 0) {
+    $env:DXSDK_DIR = "$dx\"           # проекты BFG берут $(DXSDK_DIR)\Include и \Lib\x86
+    if ((Run $msbuild (@($dst, "/t:$target", "/p:SolutionDir=$Neo\", "/p:ForceImportAfterCppTargets=$override", "/p:IdbDxLib=$DxLib") + $common + @("/flp:LogFile=$log1;Verbosity=normal"))) -ne 0) {
         Fail "сборка Doom 3 BFG не удалась. Пришли $log1"
     }
     $exe = Join-Path $Out 'Doom3BFG_idb.exe'

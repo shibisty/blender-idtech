@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Doom 3 BFG tree: added to every project through /p:ForceImportAfterCppTargets (build.ps1). Build settings only:
+     - IdbDxLib: библиотеки DirectX SDK June 2010 (у копии SDK в дереве X-Ray они в Lib, а не в Lib\x86);
      - legacy_stdio_definitions.lib: DirectX SDK June 2010 libraries (DxErr.lib, x3daudio.lib) against the UCRT;
      - /SAFESEH:NO for the same old libraries;
      - warnings are not errors, multi-process compile. -->
@@ -11,6 +12,7 @@
       <MinimalRebuild>false</MinimalRebuild>
     </ClCompile>
     <Link>
+      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories);$(IdbDxLib)</AdditionalLibraryDirectories>
       <AdditionalDependencies>%(AdditionalDependencies);legacy_stdio_definitions.lib</AdditionalDependencies>
       <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
     </Link>
