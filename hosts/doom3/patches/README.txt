@@ -8,3 +8,5 @@ legacy_stdio_definitions.lib, /SAFESEH:NO, warnings not as errors).
                                   SysCmds.cpp, TYPE_INFO_GEN_VERSION / SOURCE_CODE_BASE_FOLDER in TypeInfo) is a
                                   user-defined literal suffix since C++11 (C3688): a space between the literal and
                                   the macro, the same strings. All 10 places found by a scan of the tree.
+0002-ucrt-fileno.patch            framework/FileSystem.cpp reads FILE::_file directly; FILE is opaque in the UCRT
+                                  (VS2015+): _fileno( fp ), the same descriptor.
