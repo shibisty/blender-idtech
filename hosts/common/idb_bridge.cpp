@@ -616,6 +616,22 @@ void idbBridge::CmdStatus( int id )
 	w.i( "verts_static", vertexCache.staticData.vertexMemUsed.GetValue() / IDB_VERT_BYTES )
 	 .i( "verts_static_max", STATIC_VERTEX_MEMORY / IDB_VERT_BYTES )
 	 .i( "verts_dynamic", DynamicVerts() ).i( "verts_dynamic_max", IDB_DYNAMIC_MAX );
+	{
+		// where the engine's vertices come from: as sent, and added by FinishSurfaces (R_DuplicateMirroredVertexes
+		// splits vertices shared by triangles of both texture polarities)
+		int all = 0, mirrored = 0;
+		for ( int i = 0; i < m_objects.Num(); i++ ) {
+			idRenderModel *model = m_objects[i].model;
+			for ( int s = 0; model && s < model->NumSurfaces(); s++ ) {
+				const srfTriangles_t *tri = model->Surface( s )->geometry;
+				if ( tri ) {
+					all += tri->numVerts;
+					mirrored += tri->numMirroredVerts;
+				}
+			}
+		}
+		w.i( "verts_engine", all ).i( "verts_mirrored", mirrored );
+	}
 #endif
 	w.i( "id", id ).b( "ok", true ).s( "map", m_map.c_str() ).b( "map_ready", m_mapReady )
 	 .i( "frame", (int)m_frames ).i( "w", m_lastW ).i( "h", m_lastH )

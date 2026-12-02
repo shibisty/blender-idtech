@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.2.9"
+ADDON_VERSION = "0.2.10"
 
 _session = None
 _texture = None
@@ -164,6 +164,11 @@ def _fit_host_budget(sess, depsgraph):
     base = max(int(depsgraph.scene.idb.bfg_vertex_budget), 1)
     for _ in range(3):
         st = sess.cli.request("status")
+        if "verts_engine" in st:
+            log("BFG: вершин отправлено %d, у движка %d (из них зеркальных дублей %d), статических %d из %d, "
+                "в кадровом кэше %d из %d" % (_sync.sent_verts, st["verts_engine"], st.get("verts_mirrored", 0),
+                                              st["verts_static"], st["verts_static_max"], st["verts_dynamic"],
+                                              st["verts_dynamic_max"]))
         if "verts_dynamic" not in st or st["verts_dynamic"] <= st["verts_dynamic_max"]:
             return
         host = st["verts_static"] + st["verts_dynamic"]
