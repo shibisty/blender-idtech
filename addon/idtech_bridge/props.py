@@ -28,6 +28,7 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
         if self.profile == "doom3":
             c["r_shadows"] = int(self.r_shadows)
         else:
+            c["r_skipShadows"] = int(not self.r_shadows)        # BFG: та же настройка под другим именем
             c["r_motionBlur"] = int(self.r_motionBlur)
         return {k: str(v) for k, v in c.items()}
 
@@ -61,8 +62,9 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
                ("ENGINE", "Engine clock", "Animated materials run on the engine clock")],
         default="TIMELINE", update=_on_change)
     sun_scale: FloatProperty(
-        name="Sun", description="Engine light colour per unit of Blender Sun strength (W/m²): strength 50 x 0.015 = 0.75",
-        default=0.015, min=0.0, soft_max=0.2, precision=4, update=_on_change)
+        name="Sun", description=("Engine light colour per unit of Blender Sun strength (W/m², with the light's exposure): "
+                                 "strength 5 x 0.2 = 1.0"),
+        default=0.2, min=0.0, soft_max=1.0, precision=3, update=_on_change)
     lamp_scale: FloatProperty(
         name="Lamps", description="Engine light colour per watt of Blender point/spot/area lights: 1000 W x 0.001 = 1.0",
         default=0.001, min=0.0, soft_max=0.01, precision=4, update=_on_change)
@@ -86,7 +88,7 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
     r_lightScale: FloatProperty(name="Light scale (r_lightScale)",
                                 description="Engine multiplier of all lights; 0 = engine default (Doom 3: 2, BFG: 3)",
                                 default=0.0, min=0.0, max=8.0, update=_on_change)
-    r_shadows: BoolProperty(name="Shadows (r_shadows)", description="Stencil shadow volumes (Doom 3)", default=True,
+    r_shadows: BoolProperty(name="Shadows (r_shadows)", description="Stencil shadow volumes (r_skipShadows in BFG)", default=True,
                             update=_on_change)
     r_skipSpecular: BoolProperty(name="No specular (r_skipSpecular)", default=False, update=_on_change)
     r_skipBump: BoolProperty(name="No bump maps (r_skipBump)", default=False, update=_on_change)

@@ -167,9 +167,8 @@ class IDB_PT_render(bpy.types.Panel):
 
         col = lay.column(heading="Graphics")
         col.prop(s, "r_lightScale")
-        if s.profile == "doom3":
-            col.prop(s, "r_shadows")
-        else:
+        col.prop(s, "r_shadows")
+        if s.profile != "doom3":
             col.prop(s, "r_motionBlur")
             col.prop(s, "bfg_vertex_budget")
         col.prop(s, "r_skipSpecular")

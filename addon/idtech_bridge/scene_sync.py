@@ -18,6 +18,12 @@ import numpy as np
 from . import coords, idtech_formats as fmt
 
 DEFAULT_MATERIAL_COLOR = (0.8, 0.8, 0.8)
+LOD_MAX_CELL = 0.15                 # м: предел ячейки упрощения (крупнее — комки вместо геометрии)
+
+
+def _energy(L):
+    """Сила лампы с её экспозицией (Blender 4.2+: Light.exposure, множитель 2^exposure)."""
+    return float(L.energy) * 2.0 ** float(getattr(L, "exposure", 0.0))
 
 
 def _oid(name):
@@ -60,7 +66,7 @@ class SceneSync:
         self.ambient = None
         self.flip_normal_y = True
         self.world_ambient = 0.0        # множитель цвета мира для ambient (0 — без него)
-        self.sun_scale = 0.015          # цвет света движка на единицу силы Sun (Вт/м²)
+        self.sun_scale = 0.2            # цвет света движка на единицу силы Sun (Вт/м², с экспозицией лампы)
         self.lamp_scale = 0.001         # цвет света движка на ватт точечных/прожекторов
         self.bounce = 0.25              # заполняющий свет от земли (доля солнца), как ставили дизайнеры Doom 3
         self._env_mean = {}             # картинка окружения -> средний цвет
@@ -299,7 +305,7 @@ class SceneSync:
         used, cut, cut_v, simplified = kept, 0, 0, 0
         for (oid, ob, mw, xform, old, surfs, n, _w), target in zip(pend, self._allocate(pend, kept)):
             if target is not None:
-                low = fmt.decimate(surfs, target) if target >= 8 else []
+                low = fmt.decimate(surfs, target, max_cell=LOD_MAX_CELL * self.units) if target >= 8 else []
                 if low or used + n > self.vert_budget:
                     surfs = low                 # иначе (не упрощается, напр. куб) — целиком, раз ещё помещается
                     simplified += 1
@@ -429,13 +435,13 @@ class SceneSync:
         L = ob.data
         if L.type == "SUN":
             if self._sun is None:                                   # первое видимое солнце сцены
-                k = float(L.energy) * self.sun_scale
+                k = _energy(L) * self.sun_scale
                 self._sun = {"dir": coords.direction(mw.to_3x3() @ mathutils.Vector((0, 0, -1))),
                              "color": [float(c) * k for c in L.color], "shadows": 1 if L.use_shadow else 0}
             return
         if L.type not in ("POINT", "SPOT", "AREA"):
             return
-        energy = float(L.energy)
+        energy = _energy(L)
         k = energy * self.lamp_scale
         rng = (float(L.cutoff_distance) if getattr(L, "use_custom_distance", False)
                else 4.0 * math.sqrt(max(energy, 1.0) / 100.0)) * self.units

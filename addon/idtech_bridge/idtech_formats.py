@@ -66,9 +66,11 @@ def cluster(verts, idx, origin, cell):
     return out[used], inv.reshape(-1).astype(np.uint32)
 
 
-def decimate(surfaces, target, steps=7):
+def decimate(surfaces, target, steps=7, max_cell=None):
     """[(имя, verts, idx)] -> не больше target вершин в сумме (одна сетка ячеек на весь объект). Пустые части
-    выбрасываются; если объект не упрощается до target, возвращается []."""
+    выбрасываются; если объект не упрощается до target, возвращается []. max_cell — предел ячейки: крупнее
+    кластеризация стягивает геометрию в комки, которые закрывают свет (тени через пол-улицы, 02.12); с пределом
+    возвращается лучшее, что он позволяет, даже больше target."""
     n = sum(len(s[1]) for s in surfaces)
     if n <= target:
         return surfaces
@@ -82,7 +84,8 @@ def decimate(surfaces, target, steps=7):
         res = [(name,) + cluster(v, i, origin, cell) for name, v, i in surfaces]
         return [r for r in res if len(r[2])]
 
-    lo, hi, best = diag / 2048.0, diag, None
+    hi = diag if max_cell is None else min(diag, float(max_cell))
+    lo, best = min(diag / 2048.0, hi * 0.5), None
     for _ in range(steps):
         mid = math.sqrt(lo * hi)
         res = run(mid)
@@ -92,7 +95,7 @@ def decimate(surfaces, target, steps=7):
             hi, best = mid, res
     if best is None:
         best = run(hi)
-        if sum(len(r[1]) for r in best) > target:
+        if max_cell is None and sum(len(r[1]) for r in best) > target:
             return []
     return best
 

@@ -98,13 +98,13 @@ class SceneSyncTest(unittest.TestCase):
         cam = bpy.data.objects["Camera"]
         proj = cam.calc_matrix_camera(depsgraph(), x=640, y=360)
         self.sync.view = (proj @ cam.matrix_world.inverted(), cam.matrix_world.translation.copy())
-        self.sync.vert_budget = 1200
+        self.sync.vert_budget = 2100
         self.sync.sync(self.cli, depsgraph())
         self.flush()
         meshes = self.meshes()
         total = sum(len(v) for surfs in meshes for _, v, _ in surfs)
         self.assertEqual(len(meshes), 2)                                     # куб и сфера
-        self.assertLessEqual(total, 1200)
+        self.assertLessEqual(total, 2100)
         self.assertGreater(total, 300)
         self.assertGreaterEqual(self.sync.budget_cut[2], 1)
         self.sync.vert_budget = 20                                           # и куб, и сфера не помещаются
@@ -181,7 +181,7 @@ class SceneSyncTest(unittest.TestCase):
         self.flush()
         suns = [l for l in self.state["lights"].values() if l["type"] == "sun" and l["shadows"]]
         self.assertEqual(len(suns), 1)
-        self.assertEqual([round(c, 3) for c in suns[0]["color"]], [0.06, 0.06, 0.06])   # сила 4 x 0.015
+        self.assertEqual([round(c, 3) for c in suns[0]["color"]], [0.8, 0.8, 0.8])      # сила 4 x 0.2
         bounce = [l for l in self.state["lights"].values() if l["type"] == "sun" and not l["shadows"]]
         self.assertEqual(len(bounce), 1)
         self.assertEqual(bounce[0]["specular"], 0)

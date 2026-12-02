@@ -94,9 +94,10 @@ T = {
     "Lamps": ("Лампы", "Лампи"),
     "Bounce": ("Отражённый", "Відбите"),
     "Graphics": ("Графика", "Графіка"),
-    "Engine light colour per unit of Blender Sun strength (W/m²): strength 50 x 0.015 = 0.75": (
-        "Цвет света движка на единицу силы Sun в Blender (Вт/м²): сила 50 x 0.015 = 0.75",
-        "Колір світла рушія на одиницю сили Sun у Blender (Вт/м²): сила 50 x 0.015 = 0.75"),
+    ("Engine light colour per unit of Blender Sun strength (W/m², with the light's exposure): "
+     "strength 5 x 0.2 = 1.0"): (
+        "Цвет света движка на единицу силы Sun в Blender (Вт/м², с учётом экспозиции лампы): сила 5 x 0.2 = 1.0",
+        "Колір світла рушія на одиницю сили Sun у Blender (Вт/м², з урахуванням експозиції лампи): сила 5 x 0.2 = 1.0"),
     "Engine light colour per watt of Blender point/spot/area lights: 1000 W x 0.001 = 1.0": (
         "Цвет света движка на ватт точечных, прожекторов и площадных ламп: 1000 Вт x 0.001 = 1.0",
         "Колір світла рушія на ват точкових, прожекторів і площинних ламп: 1000 Вт x 0.001 = 1.0"),
@@ -117,7 +118,7 @@ T = {
         "Множитель всех ламп в движке; 0 — значение движка (Doom 3: 2, BFG: 3)",
         "Множник усіх ламп у рушії; 0 — значення рушія (Doom 3: 2, BFG: 3)"),
     "Shadows (r_shadows)": ("Тени (r_shadows)", "Тіні (r_shadows)"),
-    "Stencil shadow volumes (Doom 3)": ("Теневые объёмы в стенсиле (Doom 3)", "Тіньові об'єми в стенсилі (Doom 3)"),
+    "Stencil shadow volumes (r_skipShadows in BFG)": ("Теневые объёмы в стенсиле (Doom 3)", "Тіньові об'єми в стенсилі (Doom 3)"),
     "No specular (r_skipSpecular)": ("Без бликов (r_skipSpecular)", "Без відблисків (r_skipSpecular)"),
     "No bump maps (r_skipBump)": ("Без карт нормалей (r_skipBump)", "Без карт нормалей (r_skipBump)"),
     "No ambient lights (r_skipAmbient)": ("Без ambient-света (r_skipAmbient)", "Без ambient-світла (r_skipAmbient)"),
