@@ -653,6 +653,21 @@ int idbBridge::DynamicVerts() const
 void idbBridge::CmdStatus( int id )
 {
 	idb_json_writer w;
+	{
+		// memory of the 32-bit host: address space left (textures, vertex caches and the GL driver share it) and,
+		// on NVIDIA, free video memory (GL_NVX_gpu_memory_info); the last GL error
+		MEMORYSTATUSEX ms;
+		ms.dwLength = sizeof( ms );
+		if ( GlobalMemoryStatusEx( &ms ) ) {
+			w.i( "vm_free_mb", (int)( ms.ullAvailVirtual >> 20 ) ).i( "vm_total_mb", (int)( ms.ullTotalVirtual >> 20 ) );
+		}
+		if ( renderSystem->IsOpenGLRunning() ) {
+			int kb = 0;
+			glGetIntegerv( 0x9049 /* GL_GPU_MEMORY_INFO_CURRENT_AVAILABLE_VIDMEM_NVX */, &kb );
+			w.i( "gpu_free_mb", kb >> 10 ).i( "gl_error", (int)glGetError() );
+			glGetError();
+		}
+	}
 #ifdef IDB_BFG
 	RefreshStatic();
 	// geometry budget as the engine counts it: the add-on fits the scene to it

@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.2.15"
+ADDON_VERSION = "0.2.16"
 
 _session = None
 _texture = None
@@ -328,6 +328,12 @@ class IDB_RenderEngine(bpy.types.RenderEngine):
         self.update_stats("", i18n.tr("idTech: rendering %dx%d…", w, h))
         try:
             fw, fh, data = sess.render_still(w, h, cam, settle=s.settle_final, gamma=s.gamma, env=scene_env(scene))
+            try:
+                st = sess.cli.request("status")
+                log("после кадра: свободно адресов %s из %s МБ, видеопамяти %s МБ, ошибка GL %s" % (
+                    st.get("vm_free_mb"), st.get("vm_total_mb"), st.get("gpu_free_mb"), st.get("gl_error")))
+            except Exception as e:    # noqa: BLE001
+                log("после кадра: status: %s" % e)
         except Exception as e:    # noqa: BLE001
             self.report({"ERROR"}, i18n.tr("idTech: %s", i18n.err(e)))
             return

@@ -330,7 +330,7 @@ class SceneSync:
         # бюджет: что не помещается целиком — упрощается, тем сильнее, чем меньше объект в кадре
         t0 = time.perf_counter()
         used, cut, cut_v, simplified = kept, 0, 0, 0
-        dropped, shrunk = [], []
+        dropped, shrunk, sent_names = [], [], []
         for (oid, ob, mw, xform, old, surfs, n, w), target in zip(pend, self._allocate(pend, kept)):
             if target is not None:
                 low = fmt.decimate(surfs, target, max_cell=LOD_MAX_CELL * self.units) if target >= 8 else []
@@ -352,6 +352,7 @@ class SceneSync:
                 dropped.append((n, ob.name, w))
                 continue
             used += nv
+            sent_names.append("%d\t%d\t%.4f\t%s" % (used, nv, w, ob.name))
             if target is not None:
                 shrunk.append((n, nv, ob.name))
             seen.add(oid)
@@ -388,6 +389,13 @@ class SceneSync:
                 "%s %d->%d" % (nm, k, v) for k, v, nm in sorted(shrunk, reverse=True)[:8]))
         self.budget_cut = (cut, cut_v, simplified)
         self.sent_verts = used
+        if dirty is None and self.home:
+            # порядок объектов в сцене хоста (накопленные вершины, вершины, вес, имя) — для поиска виновника по бюджету
+            try:
+                with open(os.path.join(self.home, "idb_scene_objects.txt"), "w", encoding="utf-8") as f:
+                    f.write("\n".join(sent_names) + "\n")
+            except OSError:
+                pass
         if puts or t_end - t_all > 1.0:
             log("sync: объектов %d (отправлено %d, мешей %d, треугольников %d, %.1f МБ); меши %.1f с (картинки %.1f с), "
                 "хост %.1f с, всего %.1f с" % (len(seen), len(puts), len(by_mesh), tris,
