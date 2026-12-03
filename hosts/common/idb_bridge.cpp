@@ -155,6 +155,7 @@ struct idbObject
 	idRenderModel *	model;
 	renderEntity_t	re;
 	int				dynamicVerts;	// BFG: vertices that did not fit the static buffers and go through the frame cache
+	int				tris;			// BFG: triangles, for the per-frame index cache estimate
 };
 
 struct idbLight
@@ -237,6 +238,7 @@ private:
 #ifdef IDB_BFG
 	void			RefreshStatic();
 	int				DynamicVerts() const;
+	int				FrameIndexBytes() const;
 #endif
 	int				FindObject( unsigned int oid ) const;
 	int				FindLight( unsigned int lid ) const;
@@ -597,6 +599,32 @@ void idbBridge::RefreshStatic()
 					STATIC_VERTEX_MEMORY >> 10 );
 }
 
+// Per frame each light writes index lists into the frame index cache (31 MB): the lit triangles of every surface it
+// touches (R_AddSingleLight, culled lists of up to 3 indexes a triangle) and, if it casts shadows, a shadow volume of
+// every shadow-casting surface (front and back caps plus silhouette quads; ~6 indexes a triangle is the safe side).
+// The bridge's lights cover the whole scene, so every light touches every object. Overflow is idLib::Error in a job.
+static const int IDB_INDEX_MAX = VERTCACHE_INDEX_MEMORY_PER_FRAME / 4 * 3;
+
+int idbBridge::FrameIndexBytes() const
+{
+	int64 trisAll = 0, trisShadow = 0;
+	for ( int i = 0; i < m_objects.Num(); i++ ) {
+		trisAll += m_objects[i].tris;
+		if ( !m_objects[i].re.noShadow ) {
+			trisShadow += m_objects[i].tris;
+		}
+	}
+	int lights = m_ambient >= 0 ? 1 : 0, shadowLights = 0;
+	for ( int i = 0; i < m_lights.Num(); i++ ) {
+		lights++;
+		if ( !m_lights[i].rl.noShadows ) {
+			shadowLights++;
+		}
+	}
+	const int64 bytes = ( trisAll * 3 * lights + trisShadow * 6 * shadowLights ) * (int64)sizeof( triIndex_t );
+	return (int)Min( bytes, (int64)0x7fffffff );
+}
+
 int idbBridge::DynamicVerts() const
 {
 	int n = 0;
@@ -615,7 +643,8 @@ void idbBridge::CmdStatus( int id )
 	// geometry budget as the engine counts it: the add-on fits the scene to it
 	w.i( "verts_static", vertexCache.staticData.vertexMemUsed.GetValue() / IDB_VERT_BYTES )
 	 .i( "verts_static_max", STATIC_VERTEX_MEMORY / IDB_VERT_BYTES )
-	 .i( "verts_dynamic", DynamicVerts() ).i( "verts_dynamic_max", IDB_DYNAMIC_MAX );
+	 .i( "verts_dynamic", DynamicVerts() ).i( "verts_dynamic_max", IDB_DYNAMIC_MAX )
+	 .i( "index_frame_kb", FrameIndexBytes() >> 10 ).i( "index_frame_max_kb", IDB_INDEX_MAX >> 10 );
 	{
 		// where the engine's vertices come from: as sent, and added by FinishSurfaces (R_DuplicateMirroredVertexes
 		// splits vertices shared by triangles of both texture polarities)
@@ -939,6 +968,10 @@ void idbBridge::CmdObjectPut( int id, const idb_json &j, const unsigned char *da
 	o.model = model;
 #ifdef IDB_BFG
 	o.dynamicVerts = idb_static_buffers( model );
+	o.tris = 0;
+	for ( int s = 0; s < model->NumSurfaces(); s++ ) {
+		o.tris += model->Surface( s )->geometry ? model->Surface( s )->geometry->numIndexes / 3 : 0;
+	}
 #endif
 	memset( &o.re, 0, sizeof( o.re ) );
 	o.re.hModel = model;
@@ -1521,6 +1554,12 @@ void idbBridge::CmdFrame( int id, const idb_json &j )
 		// shadow volumes and the GUI
 		RefreshStatic();
 		const int dynamicVerts = DynamicVerts();
+		const int indexBytes = FrameIndexBytes();
+		if ( indexBytes > IDB_INDEX_MAX ) {
+			ReplyError( id, va( "scene too large for BFG: ~%d KB of light and shadow indexes per frame, the frame cache "
+								"holds %d KB", indexBytes >> 10, IDB_INDEX_MAX >> 10 ) );
+			return;
+		}
 		if ( dynamicVerts > IDB_DYNAMIC_MAX ) {
 			ReplyError( id, va( "scene too large for BFG: %d vertices outside the static buffers (frame cache %d MB), "
 								"static buffers %d of %d KB used", dynamicVerts, VERTCACHE_VERTEX_MEMORY_PER_FRAME >> 20,

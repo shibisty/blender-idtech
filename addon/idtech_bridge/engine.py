@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.2.13"
+ADDON_VERSION = "0.2.14"
 
 _session = None
 _texture = None
@@ -169,12 +169,20 @@ def _fit_host_budget(sess, depsgraph):
                 "в кадровом кэше %d из %d" % (_sync.sent_verts, st["verts_engine"], st.get("verts_mirrored", 0),
                                               st["verts_static"], st["verts_static_max"], st["verts_dynamic"],
                                               st["verts_dynamic_max"]))
-        if "verts_dynamic" not in st or st["verts_dynamic"] <= st["verts_dynamic_max"]:
+        if "index_frame_kb" in st:
+            log("BFG: индексы света и теней за кадр ~%d КБ из %d" % (st["index_frame_kb"], st["index_frame_max_kb"]))
+        over_v = "verts_dynamic" in st and st["verts_dynamic"] > st["verts_dynamic_max"]
+        over_i = "index_frame_kb" in st and st["index_frame_kb"] > st["index_frame_max_kb"]
+        if not (over_v or over_i):
             return
         host = st["verts_static"] + st["verts_dynamic"]
         cap = st["verts_static_max"] + st["verts_dynamic_max"]
         expand = max(1.0, host / max(_sync.sent_verts, 1))
-        scale = min(_sync.budget_scale * 0.9, cap / expand * 0.92 / base)
+        scale = _sync.budget_scale * 0.9
+        if over_v:
+            scale = min(scale, cap / expand * 0.92 / base)
+        if over_i:      # индексы ~ треугольникам ~ вершинам сцены: уменьшить во столько же раз
+            scale = min(scale, _sync.budget_scale * st["index_frame_max_kb"] / max(st["index_frame_kb"], 1) * 0.92)
         log("BFG: у движка %d вершин на %d отправленных (x%.2f), вмещает %d; бюджет %d -> %d" % (
             host, _sync.sent_verts, expand, cap, _sync.vert_budget, int(base * scale)))
         _sync.budget_scale = scale
