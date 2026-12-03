@@ -1,0 +1,11 @@
+--- a/WinQuake/quakedef.h
++++ b/WinQuake/quakedef.h
+@@ -61,7 +61,7 @@
+ 
+ #endif
+ 
+-#if defined __i386__ // && !defined __sun__
++#if defined __i386__ && !defined IDB_NO_ASM // && !defined __sun__  (idb: C path, nonintel.c; no gas2masm/ml)
+ #define id386	1
+ #else
+ #define id386	0

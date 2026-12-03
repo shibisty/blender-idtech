@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  IDB bridge for Quake (WinQuake, GPL release 1999): quake_idb.exe, the software renderer without a window.
+  Engine sources: museum\quake\WinQuake, unchanged except patches\0001 (C path instead of the x86 assembler: the .s
+  files need gas2masm and ml of 1996). The platform layer of the Windows build is replaced by the bridge's own files:
+    sys_idb.c   instead of sys_win.c   (no dialogs and message boxes, heap from -heapsize, Host_Frame loop)
+    vid_idb.c   instead of vid_win.c   (8-bit frame in memory instead of SciTech MGL / DirectDraw)
+    net_none.c  instead of net_win.c   (the engine's loopback-only driver: no network game)
+    in_null.c, snd_null.c, cd_null.c   (the engine's null drivers)
+  Bridge: idb_quake_glue.c (engine side), idb_quake_bridge.cpp (protocol, hosts\common).
+  Properties passed by build.ps1:
+    IdbSrc  - museum\quake\WinQuake
+    IdbOut  - output folder
+-->
+<Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{4E8B2C1D-6A3F-4B7E-8D20-5C9A1F3E6B41}</ProjectGuid>
+    <RootNamespace>quake_idb</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <IdbSrc Condition="'$(IdbSrc)' == ''">$(MSBuildThisFileDirectory)..\..\museum\quake\WinQuake</IdbSrc>
+    <IdbSrcDir>$([MSBuild]::EnsureTrailingSlash('$(IdbSrc)'))</IdbSrcDir>
+    <IdbOut Condition="'$(IdbOut)' == ''">$(IdbSrcDir)build\Win32\Release\</IdbOut>
+    <IdbOutDir>$([MSBuild]::EnsureTrailingSlash('$(IdbOut)'))</IdbOutDir>
+    <OutDir>$(IdbOutDir)</OutDir>
+    <IntDir>$(IdbOutDir)intermediate\</IntDir>
+    <TargetName>quake_idb</TargetName>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(IdbSrcDir);$(IdbSrcDir)scitech\include;$(MSBuildThisFileDirectory);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN32;_WINDOWS;NDEBUG;IDB_NO_ASM;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_DEPRECATE;_WINSOCK_DEPRECATED_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization>MaxSpeed</Optimization>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>Level1</WarningLevel>
+      <DisableSpecificWarnings>4018;4244;4305;4996;4133;4047;4024;4113;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>ws2_32.lib;user32.lib;kernel32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <LargeAddressAware>true</LargeAddressAware>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="$(IdbSrcDir)cd_null.c" />
+    <ClCompile Include="$(IdbSrcDir)chase.c" />
+    <ClCompile Include="$(IdbSrcDir)cl_demo.c" />
+    <ClCompile Include="$(IdbSrcDir)cl_input.c" />
+    <ClCompile Include="$(IdbSrcDir)cl_main.c" />
+    <ClCompile Include="$(IdbSrcDir)cl_parse.c" />
+    <ClCompile Include="$(IdbSrcDir)cl_tent.c" />
+    <ClCompile Include="$(IdbSrcDir)cmd.c" />
+    <ClCompile Include="$(IdbSrcDir)common.c" />
+    <ClCompile Include="$(IdbSrcDir)console.c" />
+    <ClCompile Include="$(IdbSrcDir)crc.c" />
+    <ClCompile Include="$(IdbSrcDir)cvar.c" />
+    <ClCompile Include="$(IdbSrcDir)d_edge.c" />
+    <ClCompile Include="$(IdbSrcDir)d_fill.c" />
+    <ClCompile Include="$(IdbSrcDir)d_init.c" />
+    <ClCompile Include="$(IdbSrcDir)d_modech.c" />
+    <ClCompile Include="$(IdbSrcDir)d_part.c" />
+    <ClCompile Include="$(IdbSrcDir)d_polyse.c" />
+    <ClCompile Include="$(IdbSrcDir)d_scan.c" />
+    <ClCompile Include="$(IdbSrcDir)d_sky.c" />
+    <ClCompile Include="$(IdbSrcDir)d_sprite.c" />
+    <ClCompile Include="$(IdbSrcDir)d_surf.c" />
+    <ClCompile Include="$(IdbSrcDir)d_vars.c" />
+    <ClCompile Include="$(IdbSrcDir)d_zpoint.c" />
+    <ClCompile Include="$(IdbSrcDir)draw.c" />
+    <ClCompile Include="$(IdbSrcDir)host.c" />
+    <ClCompile Include="$(IdbSrcDir)host_cmd.c" />
+    <ClCompile Include="$(IdbSrcDir)in_null.c" />
+    <ClCompile Include="$(IdbSrcDir)keys.c" />
+    <ClCompile Include="$(IdbSrcDir)mathlib.c" />
+    <ClCompile Include="$(IdbSrcDir)menu.c" />
+    <ClCompile Include="$(IdbSrcDir)model.c" />
+    <ClCompile Include="$(IdbSrcDir)net_loop.c" />
+    <ClCompile Include="$(IdbSrcDir)net_main.c" />
+    <ClCompile Include="$(IdbSrcDir)net_none.c" />
+    <ClCompile Include="$(IdbSrcDir)net_vcr.c" />
+    <ClCompile Include="$(IdbSrcDir)nonintel.c" />
+    <ClCompile Include="$(IdbSrcDir)pr_cmds.c" />
+    <ClCompile Include="$(IdbSrcDir)pr_edict.c" />
+    <ClCompile Include="$(IdbSrcDir)pr_exec.c" />
+    <ClCompile Include="$(IdbSrcDir)r_aclip.c" />
+    <ClCompile Include="$(IdbSrcDir)r_alias.c" />
+    <ClCompile Include="$(IdbSrcDir)r_bsp.c" />
+    <ClCompile Include="$(IdbSrcDir)r_draw.c" />
+    <ClCompile Include="$(IdbSrcDir)r_edge.c" />
+    <ClCompile Include="$(IdbSrcDir)r_efrag.c" />
+    <ClCompile Include="$(IdbSrcDir)r_light.c" />
+    <ClCompile Include="$(IdbSrcDir)r_main.c" />
+    <ClCompile Include="$(IdbSrcDir)r_misc.c" />
+    <ClCompile Include="$(IdbSrcDir)r_part.c" />
+    <ClCompile Include="$(IdbSrcDir)r_sky.c" />
+    <ClCompile Include="$(IdbSrcDir)r_sprite.c" />
+    <ClCompile Include="$(IdbSrcDir)r_surf.c" />
+    <ClCompile Include="$(IdbSrcDir)r_vars.c" />
+    <ClCompile Include="$(IdbSrcDir)sbar.c" />
+    <ClCompile Include="$(IdbSrcDir)screen.c" />
+    <ClCompile Include="$(IdbSrcDir)snd_null.c" />
+    <ClCompile Include="$(IdbSrcDir)sv_main.c" />
+    <ClCompile Include="$(IdbSrcDir)sv_move.c" />
+    <ClCompile Include="$(IdbSrcDir)sv_phys.c" />
+    <ClCompile Include="$(IdbSrcDir)sv_user.c" />
+    <ClCompile Include="$(IdbSrcDir)view.c" />
+    <ClCompile Include="$(IdbSrcDir)wad.c" />
+    <ClCompile Include="$(IdbSrcDir)world.c" />
+    <ClCompile Include="$(IdbSrcDir)zone.c" />
+    <ClCompile Include="sys_idb.c" />
+    <ClCompile Include="vid_idb.c" />
+    <ClCompile Include="idb_quake_glue.c" />
+    <ClCompile Include="idb_quake_bridge.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="idb_quake.h" />
+    <ClInclude Include="..\common\idb_frame_shm.h" />
+    <ClInclude Include="..\common\idb_json.h" />
+    <ClInclude Include="..\common\idb_proto.h" />
+    <ClInclude Include="..\common\idb_server.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>
