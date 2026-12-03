@@ -10,6 +10,16 @@ from .session import EXHIBITS
 ADDON_ID = __package__
 
 
+def runtime_root():
+    """Папка runtime репозитория, откуда build.bat собрал этот zip (runtime_root.txt в пакете аддона): хосты по
+    умолчанию, когда пути в настройках не заданы (например, после переустановки аддона настройки пустые)."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime_root.txt"), encoding="utf-8-sig") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
 class IDB_Preferences(bpy.types.AddonPreferences):
     bl_idname = ADDON_ID
 
@@ -60,6 +70,9 @@ class IDB_Preferences(bpy.types.AddonPreferences):
         base = bpy.path.abspath(self.doom3_exe or self.bfg_exe or getattr(self, "quake_exe", ""))
         if base and profile in EXHIBITS:
             return os.path.normpath(os.path.join(os.path.dirname(base), "..", "..", profile, "bin", EXHIBITS[profile]["exe"]))
+        root = runtime_root()
+        if root and profile in EXHIBITS:
+            return os.path.join(root, profile, "bin", EXHIBITS[profile]["exe"])
         return ""
 
     def game_for(self, profile):

@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.3.0"
+ADDON_VERSION = "0.3.1"
 
 _session = None
 _texture = None

@@ -353,6 +353,9 @@ if ($BuildQ1) {
 $addonZip = Join-Path $Root 'runtime\idtech_bridge.zip'
 New-Item -ItemType Directory -Force (Split-Path $addonZip) | Out-Null
 if (Test-Path $addonZip) { Remove-Item $addonZip }
+# в пакет — путь к runtime: аддон находит хосты сам, пока в настройках пути не заданы (prefs.runtime_root)
+$rootTxt = Join-Path $Root 'addon\idtech_bridge\runtime_root.txt'
+Set-Content -Path $rootTxt -Value (Join-Path $Root 'runtime') -Encoding UTF8
 Compress-Archive -Path (Join-Path $Root 'addon\idtech_bridge\*') -DestinationPath $addonZip
 Ok "аддон: $addonZip"
 

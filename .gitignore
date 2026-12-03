@@ -4,3 +4,4 @@ __pycache__/
 *.pyc
 *.zip
 *.log
+addon/idtech_bridge/runtime_root.txt
