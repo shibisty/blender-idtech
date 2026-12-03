@@ -28,7 +28,9 @@ import numpy as np
 
 BSPVERSION = 29
 ON_EPSILON = 0.05               # qbsp: точка ближе — на плоскости
-SUBDIVIDE = 240                 # qbsp: шаг разрезания граней по текстуре
+SUBDIVIDE = 224                 # шаг разрезания граней по текстуре (qbsp: 240)
+EXTENTS_MAX = 240               # размах после разрезания: на клетку меньше 256 движка — запас на счёт во float
+                                # (03.12: грани ровно 256 у нас, у MSVC — 272, «Bad surface extents»)
 MAX_LEAFS = 8192
 MAX_VERTS = 65535
 MAX_FACES = 65535
@@ -508,12 +510,12 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
             continue
         w = np.array([verts[k] for k in ids], dtype=np.float32)
         _, ext = _extents(w, texinfo[f[3]])
-        if (ext > 256).any():
+        if (ext > EXTENTS_MAX).any():
             if depth >= 6:
                 dropped += 1
                 continue
             try:
-                parts = _subdivide(w.astype(np.float64), texinfo[f[3]], limit=256 - 32 * (depth + 1))
+                parts = _subdivide(w.astype(np.float64), texinfo[f[3]], limit=EXTENTS_MAX - 16 * (depth + 1))
             except BspError:
                 dropped += 1
                 continue
@@ -727,7 +729,7 @@ def _extents(v, ti):
     return (bmin * 16).astype(int), ((bmax - bmin) * 16).astype(int)
 
 
-def _subdivide(v, ti, limit=256):
+def _subdivide(v, ti, limit=EXTENTS_MAX):
     """Части грани с размахом текстуры <= limit (SubdivideFace qbsp)."""
     out = []
     work = [v]
