@@ -597,6 +597,10 @@ void idbBridge::RefreshStatic()
 		m_objects[i].dynamicVerts = m_objects[i].model ? idb_static_buffers( m_objects[i].model ) : 0;
 	}
 	m_staticDirty = false;
+	// Update bound the static buffers behind the back end's state cache
+	backEnd.glState.currentVertexBuffer = 0;
+	backEnd.glState.currentIndexBuffer = 0;
+	backEnd.glState.vertexLayout = LAYOUT_UNKNOWN;
 	common->Printf( "[idb] static buffers rebuilt: %d of %d KB\n", vertexCache.staticData.vertexMemUsed.GetValue() >> 10,
 					STATIC_VERTEX_MEMORY >> 10 );
 }
@@ -909,6 +913,40 @@ idRenderModel *idbBridge::BuildModel( unsigned int oid, const unsigned char *dat
 #ifdef IDB_BFG
 // Static buffers for the model's surfaces while they fit (an overflow would be FatalError). Returns the vertices left to
 // the per-frame cache. Static memory is released only by the next map load, so replaced meshes keep their share.
+// Reserve a static block without the engine's copy (ActuallyAlloc maps the whole static buffer with
+// GL_MAP_INVALIDATE_RANGE_BIT for every write; with ~200 MB of Blender geometry that lost the early meshes:
+// street and walls missing above ~32 MB, 03.12) and fill it with glBufferSubData through the engine's own
+// idVertexBuffer/idIndexBuffer::Update, which the engine uses for the same thing elsewhere.
+static vertCacheHandle_t idb_static_upload( const void *data, int bytes, bool index )
+{
+	if ( index ) {
+		const vertCacheHandle_t h = vertexCache.AllocStaticIndex( NULL, bytes );
+		idIndexBuffer ib;
+		if ( vertexCache.GetIndexBuffer( h, &ib ) ) {
+			ib.Update( data, bytes );
+		}
+		return h;
+	}
+	const vertCacheHandle_t h = vertexCache.AllocStaticVertex( NULL, bytes );
+	idVertexBuffer vb;
+	if ( vertexCache.GetVertexBuffer( h, &vb ) ) {
+		vb.Update( data, bytes );
+	}
+	return h;
+}
+
+// R_CreateStaticBuffersForTri (tr_trisurf.cpp) with idb_static_upload in place of the mapped copies
+static void idb_static_tri( srfTriangles_t &tri )
+{
+	tri.indexCache = idb_static_upload( tri.indexes, ALIGN( tri.numIndexes * (int)sizeof( tri.indexes[0] ), INDEX_CACHE_ALIGN ), true );
+	tri.ambientCache = idb_static_upload( tri.verts, ALIGN( tri.numVerts * (int)sizeof( tri.verts[0] ), VERTEX_CACHE_ALIGN ), false );
+	const int shadowSize = ALIGN( tri.numVerts * 2 * (int)sizeof( idShadowVert ), VERTEX_CACHE_ALIGN );
+	idShadowVert *shadow = (idShadowVert *)Mem_Alloc16( shadowSize, TAG_TEMP );
+	idShadowVert::CreateShadowCache( shadow, tri.verts, tri.numVerts );
+	tri.shadowCache = idb_static_upload( shadow, shadowSize, false );
+	Mem_Free( shadow );
+}
+
 static int idb_static_buffers( idRenderModel *model )
 {
 	int dynamicVerts = 0;
@@ -926,7 +964,7 @@ static int idb_static_buffers( idRenderModel *model )
 			tri->indexCache = tri->ambientCache = tri->shadowCache = 0;		// stale after a rebuild: per frame
 			continue;
 		}
-		R_CreateStaticBuffersForTri( *tri );
+		idb_static_tri( *tri );
 	}
 	return dynamicVerts;
 }
