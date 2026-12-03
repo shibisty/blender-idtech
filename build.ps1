@@ -34,7 +34,7 @@ param(
     [string] $Doom3Game = '',
     # каталог Doom 3 BFG Edition (base\*.resources); запоминается в runtime\doom3-bfg\game_path.txt
     [string] $BfgGame = '',
-    # каталог Quake (id1\pak0.pak и pak1.pak — полная версия); запоминается в runtime\quake\game_path.txt
+    # каталог Quake (id1\pak0.pak, хватит shareware); запоминается в runtime\quake\game_path.txt
     [string] $QuakeGame = '',
     # каталог с локальными клонами id-Software (DOOM-3, DOOM-3-BFG)
     [string] $Sources = 'C:\OSPanel6\home\idtech',
@@ -333,7 +333,7 @@ if ($BuildQ1) {
     Copy-Item $exe $bin -Force
     $pdb = Join-Path $Out 'quake_idb.pdb'
     if (Test-Path $pdb) { Copy-Item $pdb $bin -Force }
-    # каталог игры: id1\pak0.pak; карту сцены движок прочитает только у полной версии (id1\pak1.pak)
+    # каталог игры: id1\pak0.pak (палитра, gfx.wad; хватит shareware — карту сцены мост грузит сам)
     $file = Join-Path $Runtime 'game_path.txt'
     $qg = $QuakeGame
     if (-not $qg -and (Test-Path $file)) { $qg = (Get-Content $file -Raw).Trim() }
@@ -342,9 +342,6 @@ if ($BuildQ1) {
     } elseif (-not (Test-Path (Join-Path $qg 'id1\pak0.pak'))) {
         Fail "в $qg\id1 нет pak0.pak — нужен каталог игры Quake"
     } else {
-        if (-not (Test-Path (Join-Path $qg 'id1\pak1.pak'))) {
-            Warn 'нет id1\pak1.pak: shareware-версия не загружает чужие карты, нужна полная игра'
-        }
         Set-Content -Path $file -Value $qg -Encoding UTF8
         Ok "игра: $qg"
     }
