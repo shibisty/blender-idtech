@@ -579,9 +579,11 @@ void idbBridge::CmdHello( int id )
 #ifdef IDB_BFG
 static int idb_static_buffers( idRenderModel *model );
 
-// Static buffers are released only all at once (idVertexCache::FreeStaticData, normally at map load). Replaced or
-// removed Blender meshes keep their share, so with the empty world the bridge clears them and puts the current
-// meshes back. Not with a game map: its area models live there too.
+// Static buffers are released only all at once (idVertexCache::FreeStaticData, normally at map load), and written
+// in one mapping: idVertexBuffer::MapBuffer invalidates the whole buffer (GL_MAP_INVALIDATE_RANGE_BIT), so meshes
+// written in earlier mappings could vanish (02.12: ground and walls missing, small late objects drawn). With the
+// empty world the bridge clears the static buffers and writes all current meshes in one go before a frame. With a
+// game map (its area models live there) Blender meshes stay per-frame.
 static const int IDB_VERT_BYTES = (int)( sizeof( idDrawVert ) + 2 * sizeof( idShadowVert ) );
 static const int IDB_DYNAMIC_MAX = VERTCACHE_VERTEX_MEMORY_PER_FRAME / 4 * 3 / IDB_VERT_BYTES;
 
@@ -997,11 +999,19 @@ void idbBridge::CmdObjectPut( int id, const idb_json &j, const unsigned char *da
 	idbObject &o = m_objects[i];
 	o.model = model;
 #ifdef IDB_BFG
-	o.dynamicVerts = idb_static_buffers( model );
+	// static buffers are made for the whole scene at once before the next frame (RefreshStatic): the engine maps
+	// the static buffer with GL_MAP_INVALIDATE_RANGE_BIT over its whole size, so what an earlier mapping wrote may be
+	// gone after the next one (level loading writes everything in one go). Until then the mesh is per-frame.
+	o.dynamicVerts = 0;
 	o.tris = 0;
 	for ( int s = 0; s < model->NumSurfaces(); s++ ) {
-		o.tris += model->Surface( s )->geometry ? model->Surface( s )->geometry->numIndexes / 3 : 0;
+		const srfTriangles_t *tri = model->Surface( s )->geometry;
+		if ( tri ) {
+			o.dynamicVerts += tri->numVerts;
+			o.tris += tri->numIndexes / 3;
+		}
 	}
+	m_staticDirty = true;
 #endif
 	memset( &o.re, 0, sizeof( o.re ) );
 	o.re.hModel = model;
