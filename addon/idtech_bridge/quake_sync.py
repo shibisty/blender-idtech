@@ -18,7 +18,7 @@ import mathutils
 import numpy as np
 
 from . import coords, idtech_formats as fmt, quake_bsp
-from .scene_sync import _energy, _input, _socket_image
+from .scene_sync import _energy, _input, _mean_rgb, _socket_image
 from .session import QUAKE_MAP, quake_paks
 
 DEFAULT_COLOR = (0.8, 0.8, 0.8)
@@ -42,7 +42,7 @@ class QuakeSync:
         self.palette = None
         self.last_hash = None
         self.tri_budget = 30000
-        self.density = 1.0
+        self.density = 0.5
         self.sun_scale = 0.333
         self.lamp_scale = 1.0           # множитель радиуса «light» точечных ламп
         self.world_ambient = 0.25
@@ -55,6 +55,8 @@ class QuakeSync:
         self.vert_budget = 0
         self.sent_verts = 0
         self._img_cache = {}
+        self._env_mean = {}
+        self.bounce = 0.25
 
     def map_path(self):
         return os.path.join(self.home, "id1", "maps", QUAKE_MAP + ".bsp")
@@ -185,6 +187,12 @@ class QuakeSync:
         ambient = self._ambient(scene)
         if sun is not None:
             lights.append(sun)
+            if self.bounce > 0.0:
+                # отражённый от земли, как у экспоната Doom 3 (у Quake его нет: стороны в тени — чёрные): снизу,
+                # напротив солнца по горизонтали, без теней
+                d = sun.direction
+                b = (-d[0], -d[1], abs(d[2]) + 0.25)
+                lights.append(quake_bsp.Light("sun", direction=b, value=sun.value * self.bounce, shadows=False))
         return objs, mats, lights, ambient, cam
 
     def _ambient(self, scene):
@@ -198,6 +206,16 @@ class QuakeSync:
                 ci, si = bg.inputs.get("Color"), bg.inputs.get("Strength")
                 if ci is not None and not ci.is_linked:
                     c = tuple(ci.default_value[:3])
+                elif ci is not None:
+                    img = _socket_image(ci)                     # HDRI: средний цвет картинки окружения
+                    if img is not None:
+                        key = (img.name, img.filepath_raw, tuple(img.size))
+                        if key not in self._env_mean:
+                            try:
+                                self._env_mean[key] = _mean_rgb(img)
+                            except Exception:       # noqa: BLE001
+                                self._env_mean[key] = (0.05, 0.05, 0.05)
+                        c = self._env_mean[key]
                 if si is not None:
                     s = float(si.default_value)
         lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
@@ -237,13 +255,12 @@ class QuakeSync:
         k = np.concatenate([np.round(n / 0.02), np.round(d)[:, None]], axis=1).astype(np.int64)
         return set(map(tuple, np.unique(k, axis=0).tolist())), float(a.sum() * 0.5)
 
-    @staticmethod
-    def _face_cost(obj, area):
+    def _face_cost(self, obj, area):
         """Оценка граней карты от объекта: треугольники (двусторонние — вдвое) плюс разрезы по 224 текселя
-        (~1 тексель на единицу)."""
+        (плотность self.density текселей на единицу)."""
         nt = len(obj[2])
         two = int(obj[3].sum())
-        return nt + two + area / (quake_bsp.SUBDIVIDE * quake_bsp.SUBDIVIDE)
+        return nt + two + area * self.density ** 2 / (quake_bsp.SUBDIVIDE * quake_bsp.SUBDIVIDE)
 
     def _select(self, objs, plane_budget, tri_cap, info, face_budget):
         """Целые объекты, пока плоскостей <= plane_budget, треугольников <= tri_cap и оценка граней <= face_budget:

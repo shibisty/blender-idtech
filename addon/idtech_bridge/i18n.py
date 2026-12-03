@@ -191,9 +191,11 @@ T = {
         "площин): об'єкти беруться цілком, першими — з найбільшою площею на площину (стіни, вулиці, дахи); дрібні "
         "та гладкі об'єкти випадають"),
     "Texels per unit (Quake)": ("Текселей на единицу (Quake)", "Текселів на одиницю (Quake)"),
-    "Texture resolution on the map: Quake textures have about 1 texel per unit (an inch)": (
-        "Разрешение текстур на карте: у текстур Quake около 1 текселя на единицу (дюйм)",
-        "Роздільність текстур на карті: у текстур Quake близько 1 текселя на одиницю (дюйм)"),
+    "Texture resolution on the map: Quake textures have about 1 texel per unit (an inch). Faces are cut every 224 texels and lit every 16: less resolution leaves room for more of the scene": (
+        "Разрешение текстур на карте: у текстур Quake около 1 текселя на единицу (дюйм). Грани режутся через 224 "
+        "текселя, свет — через 16: меньше разрешение — больше сцены влезает",
+        "Роздільність текстур на карті: у текстур Quake близько 1 текселя на одиницю (дюйм). Грані ріжуться через 224 "
+        "текселі, світло — через 16: менша роздільність — більше сцени вміщується"),
     "Light radius (Quake)": ("Радиус света (Quake)", "Радіус світла (Quake)"),
     "Multiplier of the light value of point/spot lights (light.exe: radius and brightness at once); 1 = the radius of the Doom 3 exhibit (4 m per 100 W)": (
         "Множитель значения light точечных ламп и прожекторов (light.exe: радиус и яркость сразу); 1 — радиус "

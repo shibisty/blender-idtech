@@ -141,8 +141,11 @@ class IDB_PT_render(bpy.types.Panel):
         sess = engine.current_session()
         col = lay.column()
         col.prop(s, "profile")
-        col.prop(s, "renderer")
-        if s.renderer not in RENDERERS.get(s.profile, ()):
+        if s.profile != "quake":                # один рендер: программный
+            col.prop(s, "renderer")
+        if s.profile == "quake":
+            pass
+        elif s.renderer not in RENDERERS.get(s.profile, ()):
             col.label(text="This renderer is not available in the selected engine", icon="ERROR")
         elif sess is not None and sess.info and s.renderer != "best" and \
                 s.renderer not in sess.info.get("renderers", [s.renderer]):
@@ -165,6 +168,7 @@ class IDB_PT_render(bpy.types.Panel):
     def _draw_quake(lay, s):
         col = lay.column(heading="Lighting")
         col.prop(s, "sun_scale")
+        col.prop(s, "bounce")
         col.prop(s, "quake_light_scale")
         col.prop(s, "use_world_ambient")
         sub = col.column()

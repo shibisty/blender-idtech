@@ -150,8 +150,9 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
         default=30000, min=500, max=60000, update=_on_change)
     quake_density: FloatProperty(
         name="Texels per unit (Quake)",
-        description="Texture resolution on the map: Quake textures have about 1 texel per unit (an inch)",
-        default=1.0, min=0.125, max=8.0, update=_on_change)
+        description=("Texture resolution on the map: Quake textures have about 1 texel per unit (an inch). Faces are "
+                     "cut every 224 texels and lit every 16: less resolution leaves room for more of the scene"),
+        default=0.5, min=0.125, max=8.0, update=_on_change)
     quake_light_scale: FloatProperty(
         name="Light radius (Quake)",
         description=("Multiplier of the light value of point/spot lights (light.exe: radius and brightness at once); "
