@@ -263,9 +263,17 @@ int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 		parms.memsize = Q_atoi (com_argv[t + 1]) * 1024;
 	if (parms.memsize < IDB_MIN_HEAP)
 		parms.memsize = IDB_MIN_HEAP;
-	parms.membase = malloc (parms.memsize);
+	/* one contiguous block in a 32-bit process: the address space can be fragmented (DLLs, ASLR), so a smaller
+	   heap is tried before giving up (03.12: 256 MB failed once and worked on the next start) */
+	parms.membase = NULL;
+	while (!parms.membase && parms.memsize >= IDB_MIN_HEAP)
+	{
+		parms.membase = VirtualAlloc (NULL, parms.memsize, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+		if (!parms.membase)
+			parms.memsize -= 32 * 1024 * 1024;
+	}
 	if (!parms.membase)
-		Sys_Error ("Not enough memory free; check disk space (-heapsize %d)", parms.memsize >> 10);
+		Sys_Error ("Not enough memory free (-heapsize %d)", parms.memsize >> 10);
 
 	Sys_Init ();
 	Host_Init (&parms);
