@@ -17,6 +17,7 @@
 
 idCVar idb_port( "idb_port", "47101", CVAR_SYSTEM | CVAR_INTEGER, "IDB bridge: TCP port on 127.0.0.1" );
 idCVar idb_show( "idb_show", "0", CVAR_SYSTEM | CVAR_BOOL, "IDB bridge: keep the engine window on the desktop" );
+idCVar idb_staticOrder( "idb_staticOrder", "0", CVAR_SYSTEM | CVAR_INTEGER, "IDB bridge: 1 = static buffers filled last object first (diagnostics)" );
 
 CONSOLE_COMMAND_SHIP( idb_pump, "IDB bridge: serve Blender (runs every frame once started)", NULL ) {
 	if ( cvarSystem->GetCVarBool( "com_smp" ) ) {

@@ -593,7 +593,10 @@ void idbBridge::RefreshStatic()
 		return;
 	}
 	vertexCache.FreeStaticData();
-	for ( int i = 0; i < m_objects.Num(); i++ ) {
+	// idb_staticOrder 1: last object first (diagnostics: which end of the buffer survives)
+	const bool reverse = cvarSystem->GetCVarInteger( "idb_staticOrder" ) == 1;
+	for ( int k = 0; k < m_objects.Num(); k++ ) {
+		const int i = reverse ? m_objects.Num() - 1 - k : k;
 		m_objects[i].dynamicVerts = m_objects[i].model ? idb_static_buffers( m_objects[i].model ) : 0;
 	}
 	m_staticDirty = false;
