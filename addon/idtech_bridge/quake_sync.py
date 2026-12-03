@@ -349,6 +349,7 @@ class QuakeSync:
                     target = tri_cap
             else:
                 raise last
+            quake_bsp.check(b.data)                 # то, на чём движок остановится Sys_Error, — здесь, с понятной ошибкой
             path = self.map_path()
             os.makedirs(os.path.dirname(path), exist_ok=True)
             tmp = path + ".tmp"

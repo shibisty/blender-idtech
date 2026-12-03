@@ -484,9 +484,14 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         raise BspError("too many faces: %d (Quake: %d)" % (len(faces), MAX_FACES), scale=MAX_FACES * 0.9 / len(faces))
 
     # вершины (общие), рёбра (у каждой грани свои: рендер кэширует рёбра на две грани с разных сторон)
+    # Размах текстуры проверяется ещё раз на сваренных float-вершинах тем же счётом, что CalcSurfaceExtents
+    # (model.c): сварка сдвигает вершины на 1/64 единицы, на мелкой развёртке это десятки текселей, и движок
+    # останавливается Sys_Error «Bad surface extents» (03.12). Такая грань режется ещё раз.
     vindex, verts = {}, []
-    fv = []
-    for f in faces:
+    fv, out_faces, dropped = [], [], 0
+    queue = [(f, 0) for f in faces]
+    while queue:
+        f, depth = queue.pop()
         ids = []
         for p in f[0]:
             key = tuple(np.round(p * 32).astype(np.int64))
@@ -499,7 +504,28 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
                 ids.append(k)
         while len(ids) > 1 and ids[0] == ids[-1]:
             ids.pop()
+        if len(ids) < 3:
+            continue
+        w = np.array([verts[k] for k in ids], dtype=np.float32)
+        _, ext = _extents(w, texinfo[f[3]])
+        if (ext > 256).any():
+            if depth >= 6:
+                dropped += 1
+                continue
+            try:
+                parts = _subdivide(w.astype(np.float64), texinfo[f[3]], limit=256 - 32 * (depth + 1))
+            except BspError:
+                dropped += 1
+                continue
+            queue.extend(((pv,) + tuple(f[1:]), depth + 1) for pv in parts)
+            continue
         fv.append(ids)
+        out_faces.append(f)
+    faces = out_faces
+    if dropped:
+        say("quake bsp: %d tiny faces dropped (texture extents)" % dropped)
+    if len(faces) > MAX_FACES:
+        raise BspError("too many faces: %d (Quake: %d)" % (len(faces), MAX_FACES), scale=MAX_FACES * 0.9 / len(faces))
     if len(verts) > MAX_VERTS:
         raise BspError("too many vertices: %d (Quake: %d)" % (len(verts), MAX_VERTS), scale=MAX_VERTS * 0.9 / len(verts))
     verts32 = np.array(verts, dtype=np.float32)
@@ -701,8 +727,8 @@ def _extents(v, ti):
     return (bmin * 16).astype(int), ((bmax - bmin) * 16).astype(int)
 
 
-def _subdivide(v, ti):
-    """Части грани с размахом текстуры <= 256 (SubdivideFace qbsp)."""
+def _subdivide(v, ti, limit=256):
+    """Части грани с размахом текстуры <= limit (SubdivideFace qbsp)."""
     out = []
     work = [v]
     while work:
@@ -722,8 +748,8 @@ def _subdivide(v, ti):
                     break
         if done:
             _, ext = _extents(p, ti)
-            if (ext > 256).any():
-                axis = 0 if ext[0] > 256 else 1
+            if (ext > limit).any():
+                axis = 0 if ext[0] > limit else 1
                 vec = ti[axis]
                 val = p @ vec
                 ln = float(np.linalg.norm(vec))

@@ -92,6 +92,20 @@ class QuakeBspTest(unittest.TestCase):
         b = q.build(big, uv, [0], [q.Material("t", rgb=tex, size0=(64, 64))], palette(), density=1.0)
         q.check(b.data)                                            # Bad surface extents -> исключение
 
+    def test_dense_uv_extents_after_weld(self):
+        # одна грань с развёрткой в 300 раз плотнее остальных: сварка вершин (1/64) — это много текселей
+        rng = np.random.default_rng(3)
+        tris, uvs = [], []
+        for i in range(40):
+            o = rng.uniform(-500, 500, 3)
+            t = o + rng.uniform(-60, 60, (3, 3))
+            tris.append(t)
+            uvs.append(t[:, :2] / 64.0 * (300.0 if i == 7 else 1.0))
+        tex = np.full((64, 64, 3), 128, np.uint8)
+        b = q.build(np.array(tris), np.array(uvs), np.zeros(40, int), [q.Material("t", rgb=tex, size0=(64, 64))],
+                    palette())
+        q.check(b.data)
+
     def test_quantize_skips_fullbrights(self):
         pal = palette()
         idx = q.quantize(np.array([[[255, 255, 255]]], np.uint8), pal)
