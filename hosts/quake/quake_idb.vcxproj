@@ -11,12 +11,17 @@
   Properties passed by build.ps1:
     IdbSrc  - museum\quake\WinQuake
     IdbOut  - output folder
+  Win32 (as the game) or x64: with patch 0003 (BSP2, 64-bit pointers) the x64 host holds maps of any size.
 -->
 <Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Release|Win32">
       <Configuration>Release</Configuration>
       <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
     </ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
@@ -37,7 +42,7 @@
     <IdbOut Condition="'$(IdbOut)' == ''">$(IdbSrcDir)build\Win32\Release\</IdbOut>
     <IdbOutDir>$([MSBuild]::EnsureTrailingSlash('$(IdbOut)'))</IdbOutDir>
     <OutDir>$(IdbOutDir)</OutDir>
-    <IntDir>$(IdbOutDir)intermediate\</IntDir>
+    <IntDir>$(IdbOutDir)intermediate\$(Platform)\</IntDir>
     <TargetName>quake_idb</TargetName>
     <LinkIncremental>false</LinkIncremental>
   </PropertyGroup>

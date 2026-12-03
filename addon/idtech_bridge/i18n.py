@@ -211,13 +211,10 @@ T = {
         "quake_idb.exe в runtime/quake/bin из build.bat. Пусто: рядом с хостом Doom 3",
         "quake_idb.exe у runtime/quake/bin з build.bat. Порожньо: поруч із хостом Doom 3"),
     "Quake game": ("Игра Quake", "Гра Quake"),
-    "Quake folder with id1/pak0.pak and id1/pak1.pak (the registered game: Steam, GOG, CD). Empty: runtime/quake/game_path.txt": (
-        "Папка Quake с id1/pak0.pak и id1/pak1.pak (полная игра: Steam, GOG, CD). Пусто: runtime/quake/game_path.txt",
-        "Тека Quake з id1/pak0.pak та id1/pak1.pak (повна гра: Steam, GOG, CD). Порожньо: runtime/quake/game_path.txt"),
+    "Quake folder with id1/pak0.pak (the shareware version is enough: palette and graphics). Empty: runtime/quake/game_path.txt": (
+        "Папка Quake с id1/pak0.pak (хватит shareware-версии: палитра и графика). Пусто: runtime/quake/game_path.txt",
+        "Тека Quake з id1/pak0.pak (вистачить shareware-версії: палітра і графіка). Порожньо: runtime/quake/game_path.txt"),
     "no id1/pak0.pak in the game folder: %s": ("в папке игры нет id1/pak0.pak: %s", "у теці гри немає id1/pak0.pak: %s"),
-    "Quake shareware (only pak0.pak) does not load other maps: the registered game (id1/pak1.pak) is needed": (
-        "Shareware-версия Quake (только pak0.pak) не загружает чужие карты: нужна полная игра (id1/pak1.pak)",
-        "Shareware-версія Quake (лише pak0.pak) не завантажує чужі карти: потрібна повна гра (id1/pak1.pak)"),
 
     # настройки аддона
     "Doom 3 host": ("Хост Doom 3", "Хост Doom 3"),

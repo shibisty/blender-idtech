@@ -114,10 +114,24 @@ def host_command(cfg, port):
     return args, bindir, home
 
 
+def exe_bits(path):
+    """32 или 64: разрядность exe по заголовку PE (0 — не PE)."""
+    import struct
+    try:
+        with open(path, "rb") as f:
+            head = f.read(4096)
+        pe = struct.unpack_from("<I", head, 0x3C)[0]
+        if head[pe:pe + 4] != b"PE\0\0":
+            return 0
+        machine = struct.unpack_from("<H", head, pe + 4)[0]
+        return 64 if machine in (0x8664, 0xAA64) else 32
+    except (OSError, struct.error, IndexError):
+        return 0
+
+
 def quake_paks(game):
-    """PAK игры Quake (id1/pak0.pak, pak1.pak, ...) — пути. Нужна полная версия: shareware-движок отказывается
-    от любых чужих данных (COM_CheckRegistered: «You must have the registered version to use modified games»),
-    а карта сцены — чужие данные."""
+    """PAK игры Quake (id1/pak0.pak, pak1.pak, ...) — пути. Хватит shareware pak0.pak (палитра, gfx.wad):
+    карту сцены мост грузит сам, мимо файловой системы и сервера игры."""
     id1 = os.path.join(game or "", "id1")
     if not os.path.isdir(id1):
         id1 = os.path.join(game or "", "ID1")
@@ -138,15 +152,14 @@ def _quake_command(cfg, port):
     paks = quake_paks(cfg.game_root)
     if not paks:
         raise client.IdbError("no id1/pak0.pak in the game folder: %s", cfg.game_root or "-")
-    if len(paks) < 2:
-        raise client.IdbError("Quake shareware (only pak0.pak) does not load other maps: the registered game "
-                              "(id1/pak1.pak) is needed")
     home = cfg.home or default_home(cfg.exe)
     bindir = os.path.dirname(os.path.abspath(cfg.exe))
-    args = [cfg.exe, "-basedir", os.path.normpath(home), "-heapsize", "262144", "-surfcachesize", "16384",
-            "-condebug", "+idb_port", str(port),
-            # поверхностей и рёбер в кадре: у сцены их больше, чем у карт игры (r_main.c NUMSTACKSURFACES 1000)
-            "+r_maxsurfs", "65535", "+r_maxedges", "262144", "+sv_gravity", "0"]
+    big = exe_bits(cfg.exe) == 64
+    args = [cfg.exe, "-basedir", os.path.normpath(home), "-heapsize", "1900000" if big else "262144",
+            "-surfcachesize", "65536" if big else "16384", "-condebug", "+idb_port", str(port),
+            # поверхностей и рёбер в кадре: у сцены их больше, чем у карт игры (r_main.c NUMSTACKSURFACES 1000);
+            # x64 с правкой 0003: edge_t.surfs 32-битные — больше 65535 поверхностей в кадре
+            "+r_maxsurfs", "2000000" if big else "65535", "+r_maxedges", "8000000" if big else "262144"]
     if cfg.extra_args.strip():
         args += cfg.extra_args.split()
     args.append("+idb_pump")

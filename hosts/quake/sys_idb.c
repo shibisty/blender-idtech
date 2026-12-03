@@ -13,7 +13,11 @@
 #include <errno.h>
 #include "idb_quake.h"
 
+#if defined(_WIN64)
+#define IDB_DEFAULT_HEAP	(1024 * 1024 * 1024)	/* x64: the renderer's surfaces and edges of large maps */
+#else
 #define IDB_DEFAULT_HEAP	(256 * 1024 * 1024)
+#endif
 #define IDB_MIN_HEAP		(16 * 1024 * 1024)
 
 qboolean	isDedicated = false;
@@ -261,6 +265,8 @@ int WINAPI WinMain (HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLin
 	t = COM_CheckParm ("-heapsize");
 	if (t && t < com_argc - 1)
 		parms.memsize = Q_atoi (com_argv[t + 1]) * 1024;
+	if (parms.memsize > 0x7f000000 || parms.memsize < 0)		/* the hunk counts in int */
+		parms.memsize = 0x7f000000;
 	if (parms.memsize < IDB_MIN_HEAP)
 		parms.memsize = IDB_MIN_HEAP;
 	/* one contiguous block in a 32-bit process: the address space can be fragmented (DLLs, ASLR), so a smaller

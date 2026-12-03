@@ -147,7 +147,7 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
         description=("At most this many triangles of the scene go to the Quake map. The engine allows 8192 BSP leafs "
                      "(about 2300 planes): whole objects go in, those with the most area per plane first (walls, "
                      "streets, roofs); small and smooth objects are left out"),
-        default=30000, min=500, max=60000, update=_on_change)
+        default=30000, min=500, max=10000000, update=_on_change)
     quake_density: FloatProperty(
         name="Texels per unit (Quake)",
         description=("Texture resolution on the map: Quake textures have about 1 texel per unit (an inch). Faces are "

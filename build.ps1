@@ -317,8 +317,10 @@ if ($BuildQ1) {
     Step 'Quake: сборка'
     New-Item -ItemType Directory -Force $Out | Out-Null
     $log1 = Join-Path $Out 'build_quake.log'
-    Info "quake_idb.exe (WinQuake, программный рендер + мост), лог: $log1"
-    if ((Run $msbuild (@((Join-Path $HostQ 'quake_idb.vcxproj'), "/t:$target", "/p:IdbSrc=$(Join-Path $Tree 'WinQuake')", "/p:IdbOut=$Out") + $common + @("/flp:LogFile=$log1;Verbosity=normal"))) -ne 0) {
+    Info "quake_idb.exe (WinQuake x64, программный рендер + мост), лог: $log1"
+    # x64: правка 0003 (BSP2, 64-битные указатели) — карта сцены любого размера; остальные экспонаты — Win32
+    $commonQ = $common | ForEach-Object { if ($_ -eq '/p:Platform=Win32') { '/p:Platform=x64' } else { $_ } }
+    if ((Run $msbuild (@((Join-Path $HostQ 'quake_idb.vcxproj'), "/t:$target", "/p:IdbSrc=$(Join-Path $Tree 'WinQuake')", "/p:IdbOut=$Out") + $commonQ + @("/flp:LogFile=$log1;Verbosity=normal"))) -ne 0) {
         Fail "сборка Quake не удалась. Пришли $log1"
     }
     $exe = Join-Path $Out 'quake_idb.exe'

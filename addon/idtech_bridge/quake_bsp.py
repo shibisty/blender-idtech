@@ -27,6 +27,7 @@ import struct
 import numpy as np
 
 BSPVERSION = 29
+BSP2VERSION = struct.unpack("<i", b"BSP2")[0]
 ON_EPSILON = 0.05               # qbsp: точка ближе — на плоскости
 SUBDIVIDE = 224                 # шаг разрезания граней по текстуре (qbsp: 240)
 EXTENTS_MAX = 240               # размах после разрезания: на клетку меньше 256 движка — запас на счёт во float
@@ -45,13 +46,17 @@ class Limits:
     hosts/quake/patches/0002 (номера граней, проекций, плоскостей и детей узлов читаются без знака, буферы
     видимости на 65536 листьев): узлов <= 32767 (hull 0 хранит их в short), листьев <= 32768, граней 65535."""
 
-    def __init__(self, big=False):
-        self.big = bool(big)
+    def __init__(self, big=False, bsp2=False):
+        self.big = bool(big) or bool(bsp2)
+        self.bsp2 = bool(bsp2)
         self.leafs = 32768 if big else MAX_LEAFS
         self.faces = 65535 if big else MAX_FACES
         self.nodes = MAX_NODES
         self.texinfo = 65535 if big else MAX_TEXINFO
         self.planes = 65535 if big else 32767
+        if bsp2:
+            # формат BSP2 (правка 0003): все номера 32-битные; пределы — память
+            self.leafs = self.faces = self.nodes = self.texinfo = self.planes = 2 ** 31 - 1
 FULLBRIGHT_FIRST = 224
 LEAFS_PER_PLANE = 2.0           # оценка до постройки дерева (Bistro 03.12: 2457 плоскостей -> 7352 листа, шары — 1:1);
                                 # больше — дерево всё равно проверяет листья и бюджет уменьшается
@@ -550,7 +555,7 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         say("quake bsp: %d tiny faces dropped (texture extents)" % dropped)
     if len(faces) > lim.faces:
         raise BspError("too many faces: %d (Quake: %d)" % (len(faces), lim.faces), scale=lim.faces * 0.9 / len(faces))
-    if len(verts) > MAX_VERTS:
+    if len(verts) > MAX_VERTS and not lim.bsp2:
         raise BspError("too many vertices: %d (Quake: %d)" % (len(verts), MAX_VERTS), scale=MAX_VERTS * 0.9 / len(verts))
     verts32 = np.array(verts, dtype=np.float32)
 
@@ -641,22 +646,28 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         first = fl[0] if fl else 0
         # дети: узел — его номер, лист l — 65535 - l (то же, что short -(l + 1) у карт игры; правка 0002 читает
         # без знака и пускает листья дальше 32767)
+        if lim.bsp2:
+            nb.append(struct.pack("<i2i3f3fII", nd[0], nd[1], nd[2], *lo, *hi, first, len(fl)))
+            continue
         c0 = nd[1] if nd[1] >= 0 else 65535 - (-nd[1] - 1)
         c1 = nd[2] if nd[2] >= 0 else 65535 - (-nd[2] - 1)
         nb.append(struct.pack("<iHH3h3hHH", nd[0], c0, c1, *lo, *hi, first, len(fl)))
     lumps[5] = b"".join(nb)
     lumps[6] = b"".join(struct.pack("<8fii", *ti[0], ti[2], *ti[1], ti[3], ti[4], 0) for ti in texinfo)
     # грани, рёбра
-    edges = [struct.pack("<HH", 0, 0)]
+    ef = "<II" if lim.bsp2 else "<HH"
+    ff = "<iiiii4Bi" if lim.bsp2 else "<HhiHH4Bi"
+    lf = "<ii3f3fII4B" if lim.bsp2 else "<ii3h3hHH4B"
+    edges = [struct.pack(ef, 0, 0)]
     surfedges = []
     fb = []
     for fi, f in enumerate(faces):
         ids = fv[fi]
         first = len(surfedges)
         for k in range(len(ids)):
-            edges.append(struct.pack("<HH", ids[k], ids[(k + 1) % len(ids)]))
+            edges.append(struct.pack(ef, ids[k], ids[(k + 1) % len(ids)]))
             surfedges.append(len(edges) - 1)
-        fb.append(struct.pack("<HhiHH4Bi", f[1], f[2], first, len(ids), f[3], 0, 255, 255, 255, light_ofs[fi]))
+        fb.append(struct.pack(ff, f[1], f[2], first, len(ids), f[3], 0, 255, 255, 255, light_ofs[fi]))
     lumps[7] = b"".join(fb)
     lumps[8] = light_bytes
     lumps[9] = b""
@@ -665,21 +676,21 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
     lb = []
     for li, fl in enumerate(leaf_faces):
         if li == 0:
-            lb.append(struct.pack("<ii3h3hHH4B", CONTENTS_SOLID, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+            lb.append(struct.pack(lf, CONTENTS_SOLID, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
             continue
         lo, hi = box(lmin[li], lmax[li])
-        lb.append(struct.pack("<ii3h3hHH4B", CONTENTS_EMPTY, -1, *lo, *hi, len(marks), len(fl), 0, 0, 0, 0))
+        lb.append(struct.pack(lf, CONTENTS_EMPTY, -1, *lo, *hi, len(marks), len(fl), 0, 0, 0, 0))
         marks.extend(fl)
     if len(marks) > lim.faces:
         raise BspError("too many leaf faces: %d" % len(marks))
     lumps[10] = b"".join(lb)
-    lumps[11] = struct.pack("<%dH" % len(marks), *marks)
+    lumps[11] = struct.pack("<%d%s" % (len(marks), "I" if lim.bsp2 else "H"), *marks)
     lumps[12] = b"".join(edges)
     lumps[13] = struct.pack("<%di" % len(surfedges), *surfedges)
     mlo = nmin[0] if nodes else np.zeros(3)
     mhi = nmax[0] if nodes else np.zeros(3)
     lumps[14] = struct.pack("<9f4iiii", *(mlo - 1), *(mhi + 1), 0, 0, 0, 0, -1, -1, -1, len(leafs) - 1, 0, len(faces))
-    out.lumps(lumps)
+    out.lumps(lumps, BSP2VERSION if lim.bsp2 else BSPVERSION)
 
     b = Build()
     b.data = out.data()
@@ -896,7 +907,7 @@ class _Writer:
     def __init__(self):
         self._data = b""
 
-    def lumps(self, lumps):
+    def lumps(self, lumps, version=BSPVERSION):
         head_size = 4 + 15 * 8
         body = b""
         dir_ = []
@@ -905,7 +916,7 @@ class _Writer:
             body += b"\0" * pad
             dir_.append((head_size + len(body), len(l)))
             body += l
-        self._data = struct.pack("<i", BSPVERSION) + b"".join(struct.pack("<ii", *d) for d in dir_) + body
+        self._data = struct.pack("<i", version) + b"".join(struct.pack("<ii", *d) for d in dir_) + body
 
     def data(self):
         return self._data
@@ -917,8 +928,9 @@ def check(data, limits=None):
     """Читает BSP и проверяет то, на чём движок остановится Sys_Error или испортит память. Возвращает статистику."""
     lim = limits or Limits()
     ver = struct.unpack_from("<i", data, 0)[0]
-    if ver != BSPVERSION:
+    if ver not in (BSPVERSION, BSP2VERSION) or (ver == BSP2VERSION) != lim.bsp2:
         raise BspError("version %d" % ver)
+    b2 = ver == BSP2VERSION
     lump = [struct.unpack_from("<ii", data, 4 + 8 * i) for i in range(15)]
 
     def L(i, size):
@@ -932,11 +944,12 @@ def check(data, limits=None):
     verts = np.frombuffer(data, dtype="<f4", count=nverts * 3, offset=vo).reshape(-1, 3)
     to, ntex = L(6, 40)
     tinfo = [struct.unpack_from("<8fii", data, to + 40 * i) for i in range(ntex)]
-    eo, nedges = L(12, 4)
-    edges = np.frombuffer(data, dtype="<u2", count=nedges * 2, offset=eo).reshape(-1, 2)
+    eo, nedges = L(12, 8 if b2 else 4)
+    edges = np.frombuffer(data, dtype="<u4" if b2 else "<u2", count=nedges * 2, offset=eo).reshape(-1, 2)
     so, nse = L(13, 4)
     se = np.frombuffer(data, dtype="<i4", count=nse, offset=so)
-    fo, nfaces = L(7, 20)
+    fsz, ffmt = (28, "<iiiii4Bi") if b2 else (20, "<HhiHH4Bi")
+    fo, nfaces = L(7, fsz)
     mo = lump[2][0]
     nmip = struct.unpack_from("<i", data, mo)[0]
     sizes = []
@@ -946,15 +959,16 @@ def check(data, limits=None):
         if w % 16 or h % 16:
             raise BspError("texture not 16 aligned")
         sizes.append((w, h))
-    lo, nl = L(10, 28)
-    no, nn = L(5, 24)
+    lo, nl = L(10, 44 if b2 else 28)
+    nsz = 44 if b2 else 24
+    no, nn = L(5, nsz)
     if nl > lim.leafs or nn > lim.nodes:
         raise BspError("leafs %d, nodes %d: over the engine limits" % (nl, nn))
-    if nverts > MAX_VERTS or nfaces > lim.faces or lump[11][1] // 2 > lim.faces or ntex > lim.texinfo:
+    if (nverts > MAX_VERTS and not b2) or nfaces > lim.faces or lump[11][1] // (4 if b2 else 2) > lim.faces or ntex > lim.texinfo:
         raise BspError("verts %d, faces %d, marks %d, texinfo %d: over the engine limits" % (
             nverts, nfaces, lump[11][1] // 2, ntex))
     for i in range(nfaces):
-        planenum, side, first, numedges, tex, s0, s1, s2, s3, lofs = struct.unpack_from("<HhiHH4Bi", data, fo + 20 * i)
+        planenum, side, first, numedges, tex, s0, s1, s2, s3, lofs = struct.unpack_from(ffmt, data, fo + fsz * i)
         if not (0 <= planenum < nplanes) or not (0 <= tex < ntex) or numedges < 3:
             raise BspError("face %d: bad references" % i)
         idx = []
@@ -972,7 +986,13 @@ def check(data, limits=None):
         if (ext > 256).any():
             raise BspError("Bad surface extents (face %d: %s)" % (i, ext))
     for i in range(nn):
-        planenum, c0, c1 = struct.unpack_from("<iHH", data, no + 24 * i)
+        if b2:
+            planenum, c0, c1 = struct.unpack_from("<i2i", data, no + nsz * i)
+            for c in (c0, c1):
+                if c >= nn or (c < 0 and -c - 1 >= nl):
+                    raise BspError("node %d: bad child %d" % (i, c))
+            continue
+        planenum, c0, c1 = struct.unpack_from("<iHH", data, no + nsz * i)
         for c in (c0, c1):
             # оригинальный движок: short, отрицательные — листья; правка 0002: без знака, листья — 65535 - номер
             leaf = (65535 - c) if (c >= nn if lim.big else c >= 32768) else None

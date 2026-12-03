@@ -45,7 +45,7 @@ class IDB_Preferences(bpy.types.AddonPreferences):
         subtype="FILE_PATH")
     quake_game: StringProperty(
         name="Quake game",
-        description=("Quake folder with id1/pak0.pak and id1/pak1.pak (the registered game: Steam, GOG, CD). "
+        description=("Quake folder with id1/pak0.pak (the shareware version is enough: palette and graphics). "
                      "Empty: runtime/quake/game_path.txt"),
         subtype="DIR_PATH")
     mode: EnumProperty(

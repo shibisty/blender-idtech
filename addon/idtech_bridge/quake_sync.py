@@ -60,6 +60,7 @@ class QuakeSync:
         self._img_cache = {}
         self._env_mean = {}
         self.big = False                # хост с правкой 0002 (hello: max_leafs > 8192) — карты больше
+        self.bsp2 = False               # хост x64 с правкой 0003 (hello: bsp2, bits 64) — карта любого размера
         self.bounce = 0.25
 
     def map_path(self):
@@ -240,7 +241,7 @@ class QuakeSync:
                 h.update(hashlib.sha1(np.ascontiguousarray(m.rgb).tobytes()).digest())
         for L in lights:
             h.update(repr(sorted(vars(L).items())).encode())
-        h.update(repr((round(ambient, 3), self.tri_budget, self.density, self.big)).encode())
+        h.update(repr((round(ambient, 3), self.tri_budget, self.density, self.big, self.bsp2)).encode())
         return h.hexdigest()
 
     @staticmethod
@@ -347,7 +348,7 @@ class QuakeSync:
                 raise quake_bsp.BspError("the scene has no geometry")
             total = sum(len(o[2]) for o in objs)
             # листьев BSP ~3 на плоскость, а движок держит 8192 (буфер видимости): бюджет — плоскости
-            lim = quake_bsp.Limits(self.big)
+            lim = quake_bsp.Limits(self.big, self.bsp2)
             plane_budget = int(lim.leafs * 0.85 / quake_bsp.LEAFS_PER_PLANE)
             tri_cap = self.tri_budget
             face_budget = lim.faces * 0.8                  # оценка уже с разрезами; лишнее — повтор с меньшим

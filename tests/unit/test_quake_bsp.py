@@ -146,10 +146,25 @@ class QuakeHostCommandTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_shareware_refused(self):
-        client = addon_module("client")
-        with self.assertRaises(client.IdbError):
-            session.host_command(self.cfg, 47200)
+    def test_shareware_is_enough(self):
+        # карту грузит мост, мимо файловой системы игры: pak0.pak хватит
+        args, _, _ = session.host_command(self.cfg, 47200)
+        self.assertEqual(args[-1], "+idb_pump")
+        self.assertEqual(args[args.index("-heapsize") + 1], "262144")      # не PE: как 32-битный
+
+    def test_x64_host_gets_large_heap(self):
+        import struct
+        exe = self.cfg.exe
+        head = bytearray(512)
+        head[0:2] = b"MZ"
+        struct.pack_into("<I", head, 0x3C, 0x80)
+        head[0x80:0x84] = b"PE\0\0"
+        struct.pack_into("<H", head, 0x84, 0x8664)
+        with open(exe, "wb") as f:
+            f.write(head)
+        args, _, _ = session.host_command(self.cfg, 47200)
+        self.assertEqual(session.exe_bits(exe), 64)
+        self.assertEqual(args[args.index("+r_maxsurfs") + 1], "2000000")
 
     def test_registered(self):
         open(os.path.join(self.game, "id1", "pak1.pak"), "wb").close()

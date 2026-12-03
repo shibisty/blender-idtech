@@ -67,15 +67,88 @@ void idbq_print (const char *text)
 	Con_Printf ("%s", text);
 }
 
+/* The map of the scene is loaded by the bridge itself, the way the client gets its world (CL_ParseServerInfo:
+   Mod_ForName, cl_entities[0], R_NewMap), without a server, progs.dat or a connection: the exhibit is the renderer.
+   BSP2 maps (patch 0003) keep their arrays out of the hunk; the rest of the map (textures, the renderer's
+   surfaces and edges of R_NewMap) is on the hunk above idb_hunk_mark and is freed by the next load. */
+static int		idb_hunk_mark = -1;
+static qboolean	idb_world_ready;
+static char		idb_world_name[64];
+
+extern model_t	*loadmodel;
+extern char		loadname[32];
+extern model_t	*Mod_FindName (char *name);
+extern void		Mod_LoadBrushModel (model_t *mod, void *buffer);
+
+const char *idbq_load_world (const char *name)
+{
+	static char	err[512];
+	char		path[MAX_OSPATH + 64];
+	FILE		*f;
+	long		size;
+	byte		*buf;
+	model_t		*mod;
+
+	_snprintf (path, sizeof (path) - 1, "%s/maps/%s.bsp", com_gamedir, name);
+	path[sizeof (path) - 1] = 0;
+	f = fopen (path, "rb");
+	if (!f)
+	{
+		_snprintf (err, sizeof (err) - 1, "no map %s", path);
+		return err;
+	}
+	fseek (f, 0, SEEK_END);
+	size = ftell (f);
+	fseek (f, 0, SEEK_SET);
+	buf = (byte *)malloc (size > 0 ? size : 1);
+	if (!buf || (long)fread (buf, 1, size, f) != size)
+	{
+		fclose (f);
+		free (buf);
+		_snprintf (err, sizeof (err) - 1, "cannot read %s", path);
+		return err;
+	}
+	fclose (f);
+
+	idb_world_ready = false;
+	cl.worldmodel = NULL;
+	cl_entities[0].model = NULL;
+	D_FlushCaches ();
+	Mod_ClearAll ();
+	if (idb_hunk_mark < 0)
+		idb_hunk_mark = Hunk_LowMark ();
+	else
+		Hunk_FreeToLowMark (idb_hunk_mark);
+
+	mod = Mod_FindName ("maps/idb_scene.bsp");
+	loadmodel = mod;
+	strcpy (loadname, "idb_scene");
+	Mod_LoadBrushModel (mod, buf);		/* errors end in Sys_Error: the bridge tells the client */
+	mod->needload = 0;					/* NL_PRESENT */
+	free (buf);
+
+	cl.worldmodel = mod;
+	cl.model_precache[1] = mod;
+	cl_entities[0].model = mod;
+	R_NewMap ();
+	strncpy (idb_world_name, name, sizeof (idb_world_name) - 1);
+	idb_world_ready = true;
+	return NULL;
+}
+
 int idbq_map_ready (void)
 {
-	return sv.active && cls.state == ca_connected && cls.signon == SIGNONS && !cls.demoplayback
-		&& cl.worldmodel != NULL;
+	return idb_world_ready && cl.worldmodel != NULL;
 }
 
 const char *idbq_map_name (void)
 {
-	return sv.active ? sv.name : "";
+	return idb_world_ready ? idb_world_name : "";
+}
+
+int idbq_pointer_bits (void)
+{
+	return (int)sizeof (void *) * 8;
 }
 
 int idbq_max_width (void)

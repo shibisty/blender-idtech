@@ -1,7 +1,7 @@
 // IDB bridge for the Quake exhibit, server side: protocol (doc/protocol.md) over hosts/common, engine calls through
-// idb_quake.h. The scene comes as a map: the add-on writes <gamedir>/maps/idb_scene.bsp (BSP29 with its lightmaps)
-// and sends "stage"; the bridge loads it with the engine's own "map" command and draws views of it with the software
-// renderer (idbq_render).
+// idb_quake.h. The scene comes as a map: the add-on writes <gamedir>/maps/idb_scene.bsp (BSP29 or BSP2 with its
+// lightmaps) and sends "stage"; the bridge loads it as the client's world (idbq_load_world: no server, no progs.dat)
+// and draws views of it with the software renderer (idbq_render).
 //
 // Commands: hello, status, stage {map}, camera {origin, axis, fov_x}, frame {w, h, settle, gamma, linear},
 // cvar {name, value}, console {line}, quit. Scene items of idTech 4 (object.*, light.*, material.*, env, ambient) are
@@ -27,19 +27,17 @@ static float idb_srgb_to_linear(float c)
 class idbQuakeBridge
 {
 public:
-	idbQuakeBridge() : m_started(false), m_frames(0), m_stageId(-1), m_stageT0(0), m_rgb(0), m_rgbSize(0)
+	idbQuakeBridge() : m_started(false), m_frames(0), m_rgb(0), m_rgbSize(0)
 	{
 		m_origin[0] = m_origin[1] = 0; m_origin[2] = 64;
 		m_angles[0] = m_angles[1] = m_angles[2] = 0;
 		m_fovX = 90;
-		m_map[0] = 0;
 	}
 	~idbQuakeBridge() { m_srv.stop(); free(m_rgb); }
 
 	void Pump()
 	{
 		if (!m_started) Start();
-		PollStage();
 		idb_server::message* m;
 		while ((m = m_srv.pop()) != 0)
 		{
@@ -49,7 +47,6 @@ public:
 	}
 	void Fatal(const char* text)
 	{
-		if (m_stageId >= 0) { ReplyError(m_stageId, text); m_stageId = -1; }
 		idb_json_writer w;
 		w.s("event", "fatal").s("error", text);
 		Reply(w);
@@ -63,9 +60,6 @@ private:
 	idb_frame_shm	m_shm;
 	bool			m_started;
 	unsigned int	m_frames;
-	char			m_map[64];
-	int				m_stageId;
-	unsigned int	m_stageT0;
 	float			m_origin[3];
 	float			m_angles[3];
 	float			m_fovX;
@@ -135,7 +129,7 @@ private:
 		 .s("renderer", "software").s("map", idbq_map_name()).s("gamedir", idbq_gamedir())
 		 .s("gl_vendor", "").s("gl_renderer", "WinQuake software renderer").s("gl_version", "")
 		 .i("max_w", idbq_max_width()).i("max_h", idbq_max_height())
-		 .i("max_leafs", idbq_max_leafs());
+		 .i("max_leafs", idbq_max_leafs()).i("bits", idbq_pointer_bits()).i("bsp2", 1);
 		w.begin_arr("renderers").item("software").end_arr();
 		w.begin_arr("maps").end_arr();
 		Reply(w);
@@ -149,52 +143,26 @@ private:
 		Reply(w);
 	}
 
-	// "map" runs on the engine's command buffer right after this pump; the reply goes when the client has entered
-	// the level (signon) or the load has failed (Host_Error leaves no server: the reason is in qconsole.log)
+	// the bridge loads the map itself (idbq_load_world): the reply comes after the load
 	void CmdStage(int id, const idb_json& j)
 	{
 		const char* map = j.str("map");
 		if (!map[0]) map = "idb_scene";
 		for (const char* p = map; *p; ++p)
 		{
-			if (*p == ';' || *p == '"' || *p == '\n' || *p == ' ')
+			if (*p == ';' || *p == '"' || *p == '\n' || *p == ' ' || *p == '/' || *p == '\\' || *p == ':')
 			{
 				ReplyError(id, "stage: bad map name");
 				return;
 			}
 		}
-		if (m_stageId >= 0) ReplyError(m_stageId, "stage: superseded by another stage");
-		strncpy(m_map, map, sizeof(m_map) - 1); m_map[sizeof(m_map) - 1] = 0;
-		char line[128];
-		sprintf(line, "map %s", m_map);
-		idbq_console(line);
-		m_stageId = id < 0 ? -2 : id;		// -2: no reply wanted, still tracked
-		m_stageT0 = idb_ms();
-	}
-
-	void PollStage()
-	{
-		if (m_stageId == -1) return;
-		// the map command was queued by the previous pump and has run since
-		if (!idbq_map_name()[0])
-		{
-			char t[200];
-			_snprintf(t, sizeof(t) - 1, "map %s did not load (see qconsole.log in the game folder)", m_map); t[sizeof(t) - 1] = 0;
-			ReplyError(m_stageId, t);
-			m_stageId = -1;
-			return;
-		}
-		if (idbq_map_ready())
-		{
-			ReplyOk(m_stageId);
-			m_stageId = -1;
-			return;
-		}
-		if (idb_ms() - m_stageT0 > 120000)
-		{
-			ReplyError(m_stageId, "stage: the client did not enter the map in 120 s");
-			m_stageId = -1;
-		}
+		unsigned int t0 = idb_ms();
+		const char* err = idbq_load_world(map);
+		if (err) { ReplyError(id, err); return; }
+		char t[160];
+		_snprintf(t, sizeof(t) - 1, "[idb] map %s loaded in %u ms\n", map, idb_ms() - t0); t[sizeof(t) - 1] = 0;
+		idbq_print(t);
+		ReplyOk(id);
 	}
 
 	// origin; axis: 9 numbers, rows forward, left, up (idTech 4 view axis, Z up, the same as Quake's world)
