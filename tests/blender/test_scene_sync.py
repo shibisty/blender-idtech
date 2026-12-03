@@ -211,7 +211,7 @@ class SceneSyncTest(unittest.TestCase):
         self.flush()
         suns = [l for l in self.state["lights"].values() if l["type"] == "sun" and l["shadows"]]
         self.assertEqual(len(suns), 1)
-        self.assertEqual([round(c, 3) for c in suns[0]["color"]], [0.8, 0.8, 0.8])      # сила 4 x 0.2
+        self.assertEqual([round(c, 3) for c in suns[0]["color"]], [1.332, 1.332, 1.332])   # сила 4 x 0.333
         bounce = [l for l in self.state["lights"].values() if l["type"] == "sun" and not l["shadows"]]
         self.assertEqual(len(bounce), 1)
         self.assertEqual(bounce[0]["specular"], 0)
@@ -241,7 +241,7 @@ class SceneSyncTest(unittest.TestCase):
         self.assertEqual(len(sun_l), 1)
         s = sun_l[0]
         self.assertEqual(s["type"], "point")
-        self.assertEqual([round(c, 3) for c in s["color"]], [1.0, 1.0, 1.0])      # сила 5 x 0.2
+        self.assertEqual([round(c, 3) for c in s["color"]], [round(5 * 0.333 / 0.7, 3)] * 3)   # сила 5 x 0.333 / облака 0.7
         self.assertGreater(s["center"][2], 0.0)                                 # центр света — вверху
         for i in range(3):
             self.assertLess(abs(s["center"][i]), s["radius"][i])                # и внутри коробки
@@ -252,7 +252,7 @@ class SceneSyncTest(unittest.TestCase):
         self.sync.sun_clouds = False
         self.sync.sync(self.cli, depsgraph())
         self.flush()
-        self.assertTrue(any(l.get("texture") == "lights/defaultPointLight" and l["shadows"]
+        self.assertTrue(any(l.get("texture") == "lights/idb_sun_box" and l["shadows"]
                             for l in self.state["lights"].values()))
 
     def test_provide_game_image(self):
