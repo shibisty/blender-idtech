@@ -22,6 +22,7 @@ from .scene_sync import _energy, _input, _mean_rgb, _socket_image
 from .session import QUAKE_MAP, quake_paks
 
 DEFAULT_COLOR = (0.8, 0.8, 0.8)
+DECAL_ALPHA = 0.5               # средняя непрозрачность картинки ниже — наклейка, в карту не идёт
 # 128 в карте освещения — текстура как есть, 255 — вдвое ярче (colormap). Свет Doom 3 по умолчанию тоже удвоен
 # (r_lightScale 2): солнце силой 3 x 0.333 даёт 256 — как у экспоната Doom 3 (03.12: со 128 улица была тёмной)
 LIGHT_SCALE = 2.0
@@ -91,15 +92,20 @@ class QuakeSync:
             w, h = img.size
             px = np.empty(w * h * 4, np.float32)
             img.pixels.foreach_get(px)
-            px = px.reshape(h, w, 4)[::-1, :, :3]                       # Blender: снизу вверх; Quake: сверху вниз
-            rgb = (np.clip(px, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
+            px = px.reshape(h, w, 4)[::-1]                              # Blender: снизу вверх; Quake: сверху вниз
+            alpha = float(px[::8, ::8, 3].mean()) if img.channels == 4 else 1.0
+            rgb = (np.clip(px[:, :, :3], 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
             # уменьшить заранее: дальше всё равно до 256 и меньше
             step = max(1, max(w, h) // 512)
             if step > 1:
                 rgb = rgb[::step, ::step]
-            self._img_cache[key] = (rgb, (w, h))
+            self._img_cache[key] = (rgb, (w, h), alpha)
             rgb = self._img_cache[key]
-        return ("i", mat.name) + key, quake_bsp.Material(mat.name, rgb=rgb[0], size0=rgb[1])
+        qm = quake_bsp.Material(mat.name, rgb=rgb[0], size0=rgb[1])
+        # Наклейки (грязь, лужи, мусор поверх мостовой — картинка с альфой, большей частью прозрачная): у мира Quake
+        # нет прозрачности, непрозрачная наклейка ложится тёмным пятном на ту же плоскость (03.12). Не в карту.
+        qm.skip = rgb[2] < DECAL_ALPHA
+        return ("i", mat.name) + key, qm
 
     def _collect(self, depsgraph):
         u = self.units
@@ -184,7 +190,11 @@ class QuakeSync:
                         mats.append(qm)
                     tmat[tm == mi] = gi
                     cull[tm == mi] = bool(mat is not None and mat.use_backface_culling)
-                objs.append((pos[tv] * u, uv[tl], tmat, (~cull) & (not closed)))
+                skip = np.array([bool(getattr(m, "skip", False)) for m in mats], dtype=bool)
+                keep = ~skip[tmat]
+                if not keep.any():
+                    continue
+                objs.append(((pos[tv] * u)[keep], uv[tl][keep], tmat[keep], ((~cull) & (not closed))[keep]))
             finally:
                 ob.to_mesh_clear()
         scene = depsgraph.scene

@@ -203,7 +203,7 @@ class QuakeHostCommandTest(unittest.TestCase):
             f.write(head)
         args, _, _ = session.host_command(self.cfg, 47200)
         self.assertEqual(session.exe_bits(exe), 64)
-        self.assertEqual(args[args.index("+r_maxsurfs") + 1], "2000000")
+        self.assertEqual(args[args.index("+r_maxsurfs") + 1], "6000000")
 
     def test_registered(self):
         open(os.path.join(self.game, "id1", "pak1.pak"), "wb").close()

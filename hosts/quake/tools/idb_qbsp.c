@@ -43,6 +43,7 @@
 #define RANGESCALE		0.5
 #define CONTENTS_EMPTY	-1
 #define CONTENTS_SOLID	-2
+#define MAX_TEXELS		8.0		/* texels per unit on a face at most */
 
 typedef struct { double x, y, z; } vec3;
 
@@ -206,6 +207,8 @@ typedef struct { int w, h; } material_t;
 typedef struct { int kind; vec3 origin; double light; vec3 dir; double cone, value; int shadows; } light_t;
 
 static int			ntris, nmats, nlights, in_flags;
+static int			bmodel;				/* flags & 2: the scene as brush model 1 (default of the add-on) */
+static float		model_lo[3], model_hi[3];
 static float		density, ambient, player_start[3];
 static material_t	*mats;
 static float		*tri_pos, *tri_uv;
@@ -543,8 +546,84 @@ static void poly_range (const poly_t *p, vec3 n, double d, double *mn, double *m
 	}
 }
 
-static int choose_plane (const int *list, int n)
+/* large lists: an axial plane through the gaps of the scene (kd split, like the block grid of q3map), so the splits of
+   one part do not run through the others: picked by sampled straddles and balance; a plane without faces on it is a
+   valid node. Returns -1 if no axial plane separates the sample. */
+#define KD_LIMIT	1024
+static int choose_axial (const int *list, int n)
 {
+	int		sample = n < 4096 ? n : 4096, i, b, axis, best_axis = -1;
+	double	best_pos = 0, best_score = 1e300;
+	static double	cmin[4096][3], cmax[4096][3];
+
+	for (i = 0; i < sample; i++)
+	{
+		const poly_t	*p = &polys[list[n == sample ? i : rnd () % n]];
+		const vec3		*v = poly_v (p);
+		int				k;
+		cmin[i][0] = cmin[i][1] = cmin[i][2] = 1e30;
+		cmax[i][0] = cmax[i][1] = cmax[i][2] = -1e30;
+		for (k = 0; k < p->n; k++)
+		{
+			double c[3] = { v[k].x, v[k].y, v[k].z };
+			int a;
+			for (a = 0; a < 3; a++)
+			{
+				if (c[a] < cmin[i][a]) cmin[i][a] = c[a];
+				if (c[a] > cmax[i][a]) cmax[i][a] = c[a];
+			}
+		}
+	}
+	for (axis = 0; axis < 3; axis++)
+	{
+		double lo = 1e30, hi = -1e30;
+		for (i = 0; i < sample; i++)
+		{
+			double c = (cmin[i][axis] + cmax[i][axis]) * 0.5;
+			if (c < lo) lo = c;
+			if (c > hi) hi = c;
+		}
+		if (hi - lo < 1)
+			continue;
+		for (b = 1; b < 32; b++)
+		{
+			double	pos = floor (lo + (hi - lo) * b / 32.0 + 0.5);
+			int		l = 0, r = 0, st = 0;
+			double	score;
+			for (i = 0; i < sample; i++)
+			{
+				if (cmax[i][axis] <= pos + ON_EPSILON) l++;
+				else if (cmin[i][axis] >= pos - ON_EPSILON) r++;
+				else st++;
+			}
+			/* both sides must get a real share and few polygons may straddle, or the split makes no progress */
+			if (l < sample / 8 || r < sample / 8 || st > sample / 4)
+				continue;
+			score = 8.0 * st + fabs ((double)l - r);
+			if (score < best_score)
+			{
+				best_score = score;
+				best_axis = axis;
+				best_pos = pos;
+			}
+		}
+	}
+	if (best_axis < 0)
+		return -1;
+	{
+		int side;
+		return find_plane (v3 (best_axis == 0, best_axis == 1, best_axis == 2), best_pos, &side);
+	}
+}
+
+static int choose_plane (const int *list, int n, int allow_axial)
+{
+	if (n > KD_LIMIT && allow_axial)
+	{
+		int pl = choose_axial (list, n);
+		if (pl >= 0)
+			return pl;
+	}
 	int		cand[24], nc = 0, i, k, best = polys[list[0]].plane;
 	double	best_score = 1e300;
 	int		sample = n < 1024 ? n : 1024;
@@ -611,9 +690,15 @@ static void build_tree (void)
 		}
 		else
 		{
-			int		pl = choose_plane (w.list, w.n), *front, *back, *on, nf = 0, nb = 0, no = 0;
-			vec3	pn = planes[pl].n;
-			double	pd = planes[pl].d;
+			int		pl, *front = NULL, *back, *on = NULL, nf = 0, nb = 0, no = 0, attempt;
+			vec3	pn;
+			double	pd;
+			for (attempt = 0; attempt < 2; attempt++)
+			{
+			pl = choose_plane (w.list, w.n, attempt == 0);
+			pn = planes[pl].n;
+			pd = planes[pl].d;
+			nf = nb = no = 0;
 			front = (int *)xmalloc (sizeof (int) * (size_t)w.n * 2 + 16);
 			back = front + w.n + 4;
 			on = (int *)xmalloc (sizeof (int) * (size_t)w.n + 4);
@@ -645,7 +730,17 @@ static void build_tree (void)
 						fail ("split overflow");
 				}
 			}
+			/* an axial split that leaves a side as large as the list makes no progress: a plane of a polygon */
+			if (attempt == 0 && !no && (nf >= w.n || nb >= w.n))
+			{
+				free (front);
+				free (on);
+				continue;
+			}
+			break;
+			}
 			free (w.list);
+			on = (int *)xrealloc (on, sizeof (int) * (size_t)no + 4);	/* sized for the whole list: keep only the faces */
 			ref = nnodes;
 			GROW (nodes, nnodes, capnodes, node_t);
 			nodes[nnodes].plane = pl;
@@ -731,7 +826,7 @@ static int weld_vertex (vec3 p)
 	return idx;
 }
 
-static int dropped_faces;
+static int dropped_faces, dropped_small, dense_tris;
 
 /* cut a polygon to texture extents <= limit and emit the parts as faces of the node (recursive through a stack) */
 static void emit_face (int node, const poly_t *src, const vec3 *v0, int n0)
@@ -788,7 +883,10 @@ static void emit_face (int node, const poly_t *src, const vec3 *v0, int n0)
 			while (k > 1 && ids[0] == ids[k - 1])
 				k--;
 			if (k < 3)
+			{
+				dropped_small++;
 				continue;
+			}
 			for (i = 0; i < k; i++)
 				memcpy (xyz + i * 3, verts + (size_t)ids[i] * 3, 12);
 			extents_f (xyz, k, ti, tmin, ext);
@@ -835,6 +933,131 @@ static void emit_face (int node, const poly_t *src, const vec3 *v0, int n0)
 		}
 	}
 	free (st);
+}
+
+/* ---------------------------------------------------------------------------------------------------------------- */
+/* bmodel layout: every face in submodel 1, the world is a kd tree of axial planes without faces.
+
+   A tree of the faces themselves (the faces on the nodes, as qbsp) splits a scene of millions of unstructured triangles
+   into tens of millions of pieces (Bistro 03.12: 5.6M polygons -> over 20M faces and out of memory). The engine draws
+   brush models (doors, lifts) differently: R_DrawSolidClippedSubmodelPolygons clips each face of the model into the
+   leafs of the world tree every frame, the pieces take the key of their leaf (front to back between leafs), and
+   within a leaf R_LeadingEdge sorts them on 1/z. That is exact for faces that do not cross each other, so the scene
+   becomes one brush model and the world only cuts space into leafs (keys) and culls. The renderer is unchanged:
+   the bridge draws the model as an entity. */
+
+#define KD_LEAF		256
+
+static float	*cell;			/* 6 floats (lo, hi) per node, then per leaf: the space of the cell */
+static long long capcell;
+static float	*fcen;			/* face centroids */
+static int		nfcen;
+
+static void cell_set (long long slot, const float lo[3], const float hi[3])
+{
+	while (slot >= capcell)
+	{
+		capcell = capcell ? capcell * 2 : 1 << 16;
+		cell = (float *)xrealloc (cell, sizeof (float) * 6 * (size_t)capcell);
+	}
+	memcpy (cell + slot * 6, lo, 12);
+	memcpy (cell + slot * 6 + 3, hi, 12);
+}
+
+/* quickselect: idx[lo..hi) by centroid along axis, k-th in place */
+static void kd_select (int *idx, int n, int k, int axis)
+{
+	int lo = 0, hi = n - 1;
+	while (hi > lo)
+	{
+		float	pivot = fcen[(size_t)idx[(lo + hi) / 2] * 3 + axis];
+		int		i = lo, j = hi;
+		while (i <= j)
+		{
+			while (fcen[(size_t)idx[i] * 3 + axis] < pivot) i++;
+			while (fcen[(size_t)idx[j] * 3 + axis] > pivot) j--;
+			if (i <= j) { int t = idx[i]; idx[i] = idx[j]; idx[j] = t; i++; j--; }
+		}
+		if (k <= j) hi = j;
+		else if (k >= i) lo = i;
+		else break;
+	}
+}
+
+/* leaf cells: index nnodes-independent: leaf l -> cell slot (capnodes_cells + l); stored separately */
+static float	*lcell;
+static int		caplcell;
+
+static int kd_build (int *idx, int n, const float lo[3], const float hi[3], int depth)
+{
+	float	clo[3] = { 1e30f, 1e30f, 1e30f }, chi[3] = { -1e30f, -1e30f, -1e30f }, pos;
+	int		i, axis, k, me, side;
+
+	for (i = 0; i < n; i++)
+		for (k = 0; k < 3; k++)
+		{
+			float c = fcen[(size_t)idx[i] * 3 + k];
+			if (c < clo[k]) clo[k] = c;
+			if (c > chi[k]) chi[k] = c;
+		}
+	axis = (chi[0] - clo[0] >= chi[1] - clo[1] && chi[0] - clo[0] >= chi[2] - clo[2]) ? 0 :
+		   (chi[1] - clo[1] >= chi[2] - clo[2]) ? 1 : 2;
+	if (n <= KD_LEAF || depth > 60 || chi[axis] - clo[axis] < 2.0f)
+	{
+		int l = nleafs++;
+		if (l >= caplcell)
+		{
+			caplcell = caplcell ? caplcell * 2 : 1 << 16;
+			lcell = (float *)xrealloc (lcell, sizeof (float) * 6 * (size_t)caplcell);
+		}
+		memcpy (lcell + (size_t)l * 6, lo, 12);
+		memcpy (lcell + (size_t)l * 6 + 3, hi, 12);
+		return -l - 1;
+	}
+	kd_select (idx, n, n / 2, axis);
+	pos = floorf (fcen[(size_t)idx[n / 2] * 3 + axis] + 0.5f);
+	if (pos <= lo[axis] + 1 || pos >= hi[axis] - 1)
+		pos = floorf ((clo[axis] + chi[axis]) * 0.5f + 0.5f);
+	{
+		/* children by the side of the centroid: front (> pos) is child 0 */
+		int nf = 0, j;
+		for (j = 0; j < n; j++)
+			if (fcen[(size_t)idx[j] * 3 + axis] > pos)
+			{
+				int t = idx[nf]; idx[nf] = idx[j]; idx[j] = t;
+				nf++;
+			}
+		if (!nf || nf == n)		/* all centroids on one side of a rounded plane: a leaf */
+		{
+			int l = nleafs++;
+			if (l >= caplcell)
+			{
+				caplcell = caplcell ? caplcell * 2 : 1 << 16;
+				lcell = (float *)xrealloc (lcell, sizeof (float) * 6 * (size_t)caplcell);
+			}
+			memcpy (lcell + (size_t)l * 6, lo, 12);
+			memcpy (lcell + (size_t)l * 6 + 3, hi, 12);
+			return -l - 1;
+		}
+		GROW (nodes, nnodes, capnodes, node_t);
+		me = nnodes++;
+		nodes[me].plane = find_plane (v3 (axis == 0, axis == 1, axis == 2), pos, &side);
+		nodes[me].on = NULL;
+		nodes[me].non = 0;
+		cell_set (me, lo, hi);
+		{
+			float flo[3], fhi[3], blo[3], bhi[3];
+			int c0, c1;
+			memcpy (flo, lo, 12); memcpy (fhi, hi, 12); memcpy (blo, lo, 12); memcpy (bhi, hi, 12);
+			flo[axis] = pos;
+			bhi[axis] = pos;
+			c0 = kd_build (idx, nf, flo, fhi, depth + 1);
+			c1 = kd_build (idx + nf, n - nf, blo, bhi, depth + 1);
+			nodes[me].child[0] = c0;
+			nodes[me].child[1] = c1;
+		}
+		return me;
+	}
 }
 
 /* ---------------------------------------------------------------------------------------------------------------- */
@@ -1107,6 +1330,7 @@ int main (int argc, char **argv)
 		return 2;
 	}
 	read_input (argv[1]);
+	bmodel = (in_flags & 2) != 0;
 	msg ("progress input %d triangles, %d materials, %d lights, %d threads\n", ntris, nmats, nlights, ncpu ());
 
 	/* triangles -> polygons with texinfo and plane */
@@ -1143,6 +1367,25 @@ int main (int argc, char **argv)
 			axial_vecs (n, w > 0 ? 1.0 : 1.0 / density, &S, &T);
 			s0 = t0 = 0;
 		}
+		else
+		{
+			/* a projection far denser than the texture of the material (a small part of an atlas, a decal):
+			   texels smaller than the welding of the vertices (1/64 unit) make the extents of the engine unstable
+			   (Bistro 03.12: 2M faces failed the 240 texel limit after welding) — at most MAX_TEXELS per unit */
+			double ls = vlen (S), lt = vlen (T), k = 1.0;
+			if (ls > MAX_TEXELS) k = MAX_TEXELS / ls;
+			if (lt * k > MAX_TEXELS) k = MAX_TEXELS / lt;
+			if (k < 1.0)
+			{
+				vec3 c = vmul (vadd (vadd (p[0], p[1]), p[2]), 1.0 / 3);
+				double sc = vdot (S, c) + s0, tc = vdot (T, c) + t0;
+				S = vmul (S, k);
+				T = vmul (T, k);
+				s0 = sc - vdot (S, c);		/* the same texel at the centre */
+				t0 = tc - vdot (T, c);
+				dense_tris++;
+			}
+		}
 		tex = add_texinfo (S, T, s0, t0, mi, w, h, vmul (vadd (vadd (p[0], p[1]), p[2]), 1.0 / 3));
 		pl = find_plane (n, vdot (n, p[0]), &side);
 		pn = side ? vmul (planes[pl].n, -1) : planes[pl].n;
@@ -1154,7 +1397,8 @@ int main (int argc, char **argv)
 		if (tri_two[i])
 			new_poly (p, 3, pl, !side, tex);
 	}
-	msg ("progress polygons %d, planes %d, texinfo %d (%.1f s)\n", npolys, nplanes, ntexinfo, now_s () - T0);
+	msg ("progress polygons %d, planes %d, texinfo %d, dense projections %d (%.1f s)\n", npolys, nplanes, ntexinfo,
+		 dense_tris, now_s () - T0);
 
 	/* shadow rays: BVH over the map triangles */
 	t = now_s ();
@@ -1168,6 +1412,76 @@ int main (int argc, char **argv)
 		bvh_build (0, ntris);
 	msg ("progress bvh %d nodes (%.1f s)\n", nbvh, now_s () - t);
 
+	if (bmodel)
+	{
+		/* every polygon is a face of submodel 1; the world is a kd tree of their centroids */
+		float	lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
+		int		*idx;
+		t = now_s ();
+		hmap_init (&vertmap, (size_t)npolys);
+		for (i = 0; i < npolys; i++)
+			emit_face (-1, &polys[i], poly_v (&polys[i]), polys[i].n);
+		msg ("progress faces %d, vertices %d, dropped %d (extents) %d (smaller than the weld) (%.1f s)\n", nfaces, nverts,
+			 dropped_faces, dropped_small, now_s () - t);
+		t = now_s ();
+		fcen = (float *)xmalloc (sizeof (float) * 3 * (size_t)nfaces + 12);
+		for (i = 0; i < nfaces; i++)
+		{
+			float c[3] = { 0, 0, 0 };
+			int k, a;
+			for (k = 0; k < faces[i].nv; k++)
+				for (a = 0; a < 3; a++)
+					c[a] += verts[(size_t)fvi[faces[i].firstv + k] * 3 + a];
+			for (a = 0; a < 3; a++)
+			{
+				fcen[(size_t)i * 3 + a] = c[a] / faces[i].nv;
+				if (c[a] / faces[i].nv < lo[a]) lo[a] = c[a] / faces[i].nv;
+				if (c[a] / faces[i].nv > hi[a]) hi[a] = c[a] / faces[i].nv;
+			}
+		}
+		for (i = 0; i < nverts; i++)
+		{
+			int a;
+			for (a = 0; a < 3; a++)
+			{
+				if (verts[(size_t)i * 3 + a] - 16 < lo[a]) lo[a] = verts[(size_t)i * 3 + a] - 16;
+				if (verts[(size_t)i * 3 + a] + 16 > hi[a]) hi[a] = verts[(size_t)i * 3 + a] + 16;
+			}
+		}
+		if (!nfaces)
+			lo[0] = lo[1] = lo[2] = -16, hi[0] = hi[1] = hi[2] = 16;
+		idx = (int *)xmalloc (sizeof (int) * (size_t)nfaces + 4);
+		for (i = 0; i < nfaces; i++)
+			idx[i] = i;
+		nleafs = 1;
+		lcell = (float *)xmalloc (sizeof (float) * 6);
+		caplcell = 1;
+		memset (lcell, 0, sizeof (float) * 6);
+		if (kd_build (idx, nfaces, lo, hi, 0) < 0 || !nnodes)
+		{
+			/* one leaf only: the engine needs a node (Mod_PointInLeaf, R_RecursiveWorldNode) */
+			int side, l;
+			GROW (nodes, nnodes, capnodes, node_t);
+			nodes[0].plane = find_plane (v3 (0, 0, 1), floorf ((lo[2] + hi[2]) * 0.5f), &side);
+			nodes[0].on = NULL; nodes[0].non = 0;
+			nnodes = 1;
+			cell_set (0, lo, hi);
+			l = nleafs++;
+			if (l >= caplcell) { caplcell *= 4; lcell = (float *)xrealloc (lcell, sizeof (float) * 6 * caplcell); }
+			memcpy (lcell + (size_t)l * 6, lo, 12);
+			memcpy (lcell + (size_t)l * 6 + 3, hi, 12);
+			nodes[0].child[0] = -(l - 1) - 1;		/* the leaf made by kd_build */
+			nodes[0].child[1] = -l - 1;
+		}
+		free (idx);
+		node_first = (int *)calloc ((size_t)nnodes + 4, sizeof (int));
+		node_count = (int *)calloc ((size_t)nnodes + 4, sizeof (int));
+		msg ("progress kd %d nodes, %d leafs (%.1f s)\n", nnodes, nleafs, now_s () - t);
+		memcpy (model_lo, lo, 12);
+		memcpy (model_hi, hi, 12);
+	}
+	else
+	{
 	t = now_s ();
 	build_tree ();
 	msg ("progress tree %d nodes, %d leafs (%.1f s)\n", nnodes, nleafs, now_s () - t);
@@ -1189,6 +1503,7 @@ int main (int argc, char **argv)
 		free (nodes[i].on);
 	}
 	msg ("progress faces %d, vertices %d, dropped %d (%.1f s)\n", nfaces, nverts, dropped_faces, now_s () - t);
+	}
 
 	/* lightmaps */
 	t = now_s ();
@@ -1207,7 +1522,7 @@ int main (int argc, char **argv)
 	leaf_count = (int *)calloc ((size_t)nleafs, sizeof (int));
 	leaf_cap = (int *)calloc ((size_t)nleafs, sizeof (int));
 	leaf_faces = (int **)calloc ((size_t)nleafs, sizeof (int *));
-	for (i = 0; i < nfaces; i++)
+	for (i = 0; i < nfaces && !bmodel; i++)
 	{
 		int c = nodes[faces[i].node].child[faces[i].side ? 1 : 0], li;
 		while (c >= 0)
@@ -1265,6 +1580,22 @@ int main (int argc, char **argv)
 					if (v < nmin[i * 3 + a]) nmin[i * 3 + a] = v;
 					if (v > nmax[i * 3 + a]) nmax[i * 3 + a] = v;
 				}
+		}
+	}
+
+	if (bmodel)
+	{
+		/* bounds of the cells: R_RecursiveWorldNode culls by them, and a piece of a face in a leaf is inside its cell */
+		for (i = 0; i < nnodes; i++)
+		{
+			memcpy (nmin + (size_t)i * 3, cell + (size_t)i * 6, 12);
+			memcpy (nmax + (size_t)i * 3, cell + (size_t)i * 6 + 3, 12);
+		}
+		for (i = 1; i < nleafs; i++)
+		{
+			memcpy (lmin + (size_t)i * 3, lcell + (size_t)i * 6, 12);
+			memcpy (lmax + (size_t)i * 3, lcell + (size_t)i * 6 + 3, 12);
+			leaf_count[i] = 0;
 		}
 	}
 
@@ -1346,8 +1677,8 @@ int main (int argc, char **argv)
 				unsigned char amb[4] = { 0, 0, 0, 0 };
 				put_i (&L[10], i == 0 ? CONTENTS_SOLID : CONTENTS_EMPTY);
 				put_i (&L[10], -1);
-				for (a = 0; a < 3; a++) put_f (&L[10], (i && leaf_count[i]) ? floorf (lmin[i * 3 + a]) - 1 : 0);
-				for (a = 0; a < 3; a++) put_f (&L[10], (i && leaf_count[i]) ? ceilf (lmax[i * 3 + a]) + 1 : 0);
+				for (a = 0; a < 3; a++) put_f (&L[10], (i && (leaf_count[i] || bmodel)) ? floorf (lmin[i * 3 + a]) - 1 : 0);
+				for (a = 0; a < 3; a++) put_f (&L[10], (i && (leaf_count[i] || bmodel)) ? ceilf (lmax[i * 3 + a]) + 1 : 0);
 				put_i (&L[10], i ? (int)marks : 0);
 				put_i (&L[10], i ? leaf_count[i] : 0);
 				put (&L[10], amb, 4);
@@ -1364,7 +1695,18 @@ int main (int argc, char **argv)
 		put_i (&L[14], 0); put_i (&L[14], -1); put_i (&L[14], -1); put_i (&L[14], -1);
 		put_i (&L[14], nleafs - 1);
 		put_i (&L[14], 0);
-		put_i (&L[14], nfaces);
+		put_i (&L[14], bmodel ? 0 : nfaces);
+		if (bmodel)
+		{
+			/* model 1 (*1): all faces; the bridge draws it as an entity */
+			for (k = 0; k < 3; k++) put_f (&L[14], model_lo[k]);
+			for (k = 0; k < 3; k++) put_f (&L[14], model_hi[k]);
+			for (k = 0; k < 3; k++) put_f (&L[14], 0);
+			put_i (&L[14], 0); put_i (&L[14], -1); put_i (&L[14], -1); put_i (&L[14], -1);
+			put_i (&L[14], 0);
+			put_i (&L[14], 0);
+			put_i (&L[14], nfaces);
+		}
 
 		f = fopen (argv[2], "wb");
 		if (!f)

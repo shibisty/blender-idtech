@@ -159,7 +159,7 @@ def _quake_command(cfg, port):
             "-surfcachesize", "65536" if big else "16384", "-condebug", "+idb_port", str(port),
             # поверхностей и рёбер в кадре: у сцены их больше, чем у карт игры (r_main.c NUMSTACKSURFACES 1000);
             # x64 с правкой 0003: edge_t.surfs 32-битные — больше 65535 поверхностей в кадре
-            "+r_maxsurfs", "2000000" if big else "65535", "+r_maxedges", "8000000" if big else "262144"]
+            "+r_maxsurfs", "6000000" if big else "65535", "+r_maxedges", "12000000" if big else "262144"]
     if cfg.extra_args.strip():
         args += cfg.extra_args.split()
     args.append("+idb_pump")

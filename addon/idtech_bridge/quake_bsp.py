@@ -736,7 +736,8 @@ def build_native(exe, workdir, tris, uvs, mats, materials, palette, lights=(), a
     dst = os.path.join(workdir, "idb_scene.bsp.tmp")
     with open(src, "wb") as f:
         f.write(b"IDBQ" + struct.pack("<iiii", 1, len(tris), len(materials), len(lights)))
-        f.write(struct.pack("<ff3fi", float(density), float(ambient), *[float(x) for x in player_start], 1))
+        # флаги: 1 — BSP2, 2 — сцена как модель *1 (мир — kd-дерево без граней; idb_qbsp.c)
+        f.write(struct.pack("<ff3fi", float(density), float(ambient), *[float(x) for x in player_start], 3))
         for sz in tex_size:
             f.write(struct.pack("<ii", *(sz or (0, 0))))
         f.write(tris.tobytes())
