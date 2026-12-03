@@ -237,22 +237,33 @@ class QuakeSync:
         k = np.concatenate([np.round(n / 0.02), np.round(d)[:, None]], axis=1).astype(np.int64)
         return set(map(tuple, np.unique(k, axis=0).tolist())), float(a.sum() * 0.5)
 
-    def _select(self, objs, plane_budget, tri_cap, info):
-        """Целые объекты, пока плоскостей <= plane_budget и треугольников <= tri_cap: первыми — с наибольшей
-        площадью на плоскость (стены, мостовая, крыши), мелочь и гладкие меши выпадают. Без упрощения: плоские
-        поверхности остаются плоскими (кластеризация вершин делает из них много наклонных плоскостей — узлов)."""
-        order = sorted(range(len(objs)), key=lambda i: -info[i][1] / max(len(info[i][0]), 1))
-        planes, tris, out = set(), 0, []
+    @staticmethod
+    def _face_cost(obj, area):
+        """Оценка граней карты от объекта: треугольники (двусторонние — вдвое) плюс разрезы по 224 текселя
+        (~1 тексель на единицу)."""
+        nt = len(obj[2])
+        two = int(obj[3].sum())
+        return nt + two + area / (quake_bsp.SUBDIVIDE * quake_bsp.SUBDIVIDE)
+
+    def _select(self, objs, plane_budget, tri_cap, info, face_budget):
+        """Целые объекты, пока плоскостей <= plane_budget, треугольников <= tri_cap и оценка граней <= face_budget:
+        первыми — с наибольшей площадью на плоскость и на грань (стены, мостовая, крыши), мелочь и гладкие меши
+        выпадают. Без упрощения: плоские поверхности остаются плоскими (кластеризация вершин делает из них много
+        наклонных плоскостей — узлов)."""
+        cost = [self._face_cost(objs[i], info[i][1]) for i in range(len(objs))]
+        order = sorted(range(len(objs)), key=lambda i: -info[i][1] / (max(len(info[i][0]), 1) * max(cost[i], 1.0)) ** 0.5)
+        planes, tris, faces, out = set(), 0, 0.0, []
         for i in order:
             keys, _ = info[i]
             nt = len(objs[i][2])
-            if tris + nt > tri_cap:
+            if tris + nt > tri_cap or faces + cost[i] > face_budget:
                 continue
             new = keys - planes
             if len(planes) + len(new) > plane_budget:
                 continue
             planes |= new
             tris += nt
+            faces += cost[i]
             out.append(objs[i])
         return out, len(planes)
 
@@ -317,10 +328,11 @@ class QuakeSync:
             # листьев BSP ~3 на плоскость, а движок держит 8192 (буфер видимости): бюджет — плоскости
             plane_budget = int(quake_bsp.MAX_LEAFS * 0.85 / quake_bsp.LEAFS_PER_PLANE)
             tri_cap = self.tri_budget
+            face_budget = quake_bsp.MAX_FACES * 0.5        # дерево режет грани плоскостями: запас вдвое
             info = [self._plane_keys(o[0]) for o in objs]
             last = None
             for attempt in range(6):
-                simple, np_ = self._select(objs, plane_budget, tri_cap, info)
+                simple, np_ = self._select(objs, plane_budget, tri_cap, info, face_budget)
                 if not simple:
                     raise quake_bsp.BspError("no object fits the Quake map limits")
                 log("quake: объектов %d из %d, плоскостей %d (бюджет %d), треугольников %d" % (
@@ -343,6 +355,8 @@ class QuakeSync:
                     k = min(0.9, e.scale or 0.6)
                     if "leafs" in str(e) or "nodes" in str(e) or "planes" in str(e):
                         plane_budget = int(plane_budget * k)
+                    elif "faces" in str(e) or "marks" in str(e):
+                        face_budget *= k
                     else:
                         tri_cap = int(min(tri_cap, len(tris)) * k)
                     log("quake: %s — плоскостей %d, треугольников до %d" % (e, plane_budget, tri_cap))
