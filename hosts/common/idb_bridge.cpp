@@ -27,6 +27,7 @@
 // ModelManager.cpp EndLevelLoad), keeps whatever does not fit there per-frame, and refuses a frame that would not fit
 // rather than letting the renderer die. The add-on sends BFG a scene within that budget (scene_sync.py).
 #include "renderer/tr_local.h"
+static void idb_presize_interactions( idRenderWorld *world, int entities, int lights );
 #endif
 
 #ifdef IDB_BFG
@@ -309,6 +310,9 @@ void idbBridge::Start()
 	// the game calls this after every map load; BFG's front end reads the light/entity interaction table without a
 	// NULL check (R_AddSingleLight, tr_frontend_addlights.cpp 271: crash on the first frame, 02.12). It grows by itself.
 	m_world->GenerateAllInteractions();
+#ifdef IDB_BFG
+	idb_presize_interactions( m_world, cvarSystem->GetCVarInteger( "idb_interactionEntities" ), 256 );
+#endif
 	m_mapReady = true;
 	DefineBuiltinMaterials();
 	common->Printf( "[idb] world and materials ready\n" );
@@ -973,6 +977,33 @@ static int idb_static_buffers( idRenderModel *model )
 }
 #endif
 
+#ifdef IDB_BFG
+// The light/entity interaction table is made for the entities present at GenerateAllInteractions + 100 and regrown
+// one entity at a time (ResizeInteractionTable). The scene breaks exactly past the first regrow (03.12: 85 objects
+// drawn, 130 objects: street and walls black, with or without the static buffer changes, shadows and per-frame
+// light triangle lists). Size it once for a Blender scene, keeping what is in it, like ResizeInteractionTable does.
+static void idb_presize_interactions( idRenderWorld *world, int entities, int lights )
+{
+	idRenderWorldLocal *w = static_cast<idRenderWorldLocal *>( world );
+	if ( w->interactionTable == NULL || ( w->interactionTableWidth >= entities && w->interactionTableHeight >= lights ) ) {
+		return;
+	}
+	const int oldW = w->interactionTableWidth, oldH = w->interactionTableHeight;
+	idInteraction **oldTable = w->interactionTable;
+	const int newW = Max( entities, oldW ), newH = Max( lights, oldH );
+	w->interactionTable = (idInteraction **)R_ClearedStaticAlloc( newW * newH * (int)sizeof( *w->interactionTable ) );
+	for ( int l = 0; l < oldH; l++ ) {
+		for ( int e = 0; e < oldW; e++ ) {
+			w->interactionTable[l * newW + e] = oldTable[l * oldW + e];
+		}
+	}
+	w->interactionTableWidth = newW;
+	w->interactionTableHeight = newH;
+	R_StaticFree( oldTable );
+	common->Printf( "[idb] interaction table %d x %d\n", newW, newH );
+}
+#endif
+
 int idbBridge::FindObject( unsigned int oid ) const
 {
 	for ( int i = 0; i < m_objects.Num(); i++ ) {
@@ -1438,6 +1469,9 @@ void idbBridge::LoadMap( const char *name )
 
 	// interaction table for the map's lights and models, as the game does after a map load (see Start)
 	m_world->GenerateAllInteractions();
+#ifdef IDB_BFG
+	idb_presize_interactions( m_world, cvarSystem->GetCVarInteger( "idb_interactionEntities" ), 256 );
+#endif
 
 	// Blender objects and lights back into the (new) world
 	for ( int i = 0; i < m_objects.Num(); i++ ) {
