@@ -705,8 +705,10 @@ void idbBridge::DefineBuiltinMaterials()
 		{ "lights/idb_sun",		"{\n\tlightFalloffImage _noFalloff\n\t{\n\t\tmap _white\n\t\tcolored\n\t\tzeroClamp\n\t}\n}\n" },
 		{ "lights/idb_ambient",	"{\n\tambientLight\n\tlightFalloffImage _noFalloff\n\t{\n\t\tmap _white\n\t\tcolored\n\t\tzeroClamp\n\t}\n}\n" },
 		{ "lights/idb_outdoor",	"{\n\t{\n\t\tforceHighQuality\n\t\tmap lights/asstemp2a.tga\n\t\tcolored\n\t\tzeroClamp\n\t}\n}\n" },
+		// the same box without clouds: flat across, the default point light falloff along Z only
+		{ "lights/idb_sun_box",	"{\n\t{\n\t\tmap _white\n\t\tcolored\n\t\tzeroClamp\n\t}\n}\n" },
 	};
-	for ( int i = 0; i < 3; i++ ) {
+	for ( int i = 0; i < 4; i++ ) {
 		idb_define_material( defs[i][0], defs[i][1] );
 	}
 }

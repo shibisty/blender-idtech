@@ -18,6 +18,7 @@ import numpy as np
 from . import coords, idtech_formats as fmt
 
 DEFAULT_MATERIAL_COLOR = (0.8, 0.8, 0.8)
+CLOUDS_MEAN = 0.70                  # средняя яркость lights/asstemp2a.tga (64x64, pak000.pk4)
 LOD_MAX_CELL = 0.15                 # м: предел ячейки упрощения (крупнее — комки вместо геометрии)
 
 
@@ -67,7 +68,7 @@ class SceneSync:
         self.ambient = None
         self.flip_normal_y = True
         self.world_ambient = 0.0        # множитель цвета мира для ambient (0 — без него)
-        self.sun_scale = 0.2            # цвет света движка на единицу силы Sun (Вт/м², с экспозицией лампы)
+        self.sun_scale = 0.333          # цвет света движка на единицу силы Sun (Вт/м², с экспозицией лампы)
         self.lamp_scale = 0.001         # цвет света движка на ватт точечных/прожекторов
         self.bounce = 0.25              # заполняющий свет от земли (доля солнца), как ставили дизайнеры Doom 3
         # DOOM — как открытые участки карт игры (commoutside): солнце — огромная точечная лампа-коробка со смещённым
@@ -542,12 +543,21 @@ class SceneSync:
             cli.send("light.remove", lid=lid)
             del self.lights[lid]
 
-    def outdoor_box(self):
-        """Коробка открытого участка, как у light_outdoor_area* (commoutside): по XY — с запасом (свет ambientLight
-        спадает к краям), по Z — сцена в середине (спад по Z у точечной лампы) и высота, куда поднять light_center."""
-        center, ext = self.scene_box()
-        r = max(ext[0], ext[1])
-        return center, [ext[0] * 1.3, ext[1] * 1.3, max(ext[2] * 2.0, r * 0.75)]
+    def outdoor_box(self, xy=1.3):
+        """Коробка открытого участка, как у light_outdoor_area* (commoutside). Спад у точечных ламп Doom —
+        треугольный (lights/squarelight1a по Z, squarelight1 по XY у defaultPointLight/ambientLight: 1 в центре,
+        0 у стенок), поэтому центр коробки — на уровне земли (низ сцены), а полувысота — не меньше 4 высот сцены:
+        всё от земли до верха сцены получает >= 0.75. xy — запас по XY (для ламп со спадом по XY — больше)."""
+        if self._bounds is None:
+            lo, hi = [-10.0] * 3, [10.0] * 3
+        else:
+            lo, hi = self._bounds
+        u = self.units
+        height = max(hi[2] - lo[2], 1.0)
+        half = [max((hi[i] - lo[i]) * 0.5, 2.0) for i in range(2)]
+        ez = max(4.0 * height, 0.75 * max(half), 8.0)
+        center = [(lo[0] + hi[0]) * 0.5 * u, (lo[1] + hi[1]) * 0.5 * u, lo[2] * u]
+        return center, [(half[0] * xy + 2.0) * u, (half[1] * xy + 2.0) * u, ez * u]
 
     def _send_doom_sun(self, cli):
         """Солнце как на картах игры: точечная лампа на весь участок, тени — из light_center, поднятого внутри
@@ -555,6 +565,7 @@ class SceneSync:
         снизу. Возвращает lid отправленных ламп."""
         center, ext = self.outdoor_box()
         d = self._sun["dir"]                                   # куда светит солнце
+        clouds = self.sun_clouds and self.clouds_ok
 
         def inside(v):                                         # точка в коробке по направлению v, 0.9 до стенки
             t = min(ext[i] / abs(v[i]) for i in range(3) if abs(v[i]) > 1e-6)
@@ -563,8 +574,11 @@ class SceneSync:
         out = set()
         sun_lid = _oid("<sun>")
         p = {"type": "point", "origin": center, "radius": ext, "center": inside(d),
-             "color": self._sun["color"], "shadows": self._sun["shadows"], "specular": 1,
-             "texture": "lights/idb_outdoor" if self.sun_clouds and self.clouds_ok else "lights/defaultPointLight"}
+             # облака (asstemp2a) в среднем 0.70 — делим, чтобы средняя яркость была как у солнца Blender;
+             # без облаков — _white по XY (lights/idb_sun_box), только спад по Z
+             "color": [c / (CLOUDS_MEAN if clouds else 1.0) for c in self._sun["color"]],
+             "shadows": self._sun["shadows"], "specular": 1,
+             "texture": "lights/idb_outdoor" if clouds else "lights/idb_sun_box"}
         if self.lights.get(sun_lid) != p:
             cli.send("light.put", lid=sun_lid, **p)
             self.lights[sun_lid] = p
@@ -572,7 +586,8 @@ class SceneSync:
         bounce_lid = _oid("<bounce>")
         if self.bounce > 0.0:
             b = coords.direction((-d[0], -d[1], abs(d[2]) + 0.25))    # светит вверх; источник снизу, за солнцем
-            pb = {"type": "point", "origin": center, "radius": ext, "center": inside(b),
+            bc, be = self.outdoor_box(xy=3.0)                         # спад по XY: коробка шире сцены втрое
+            pb = {"type": "point", "origin": bc, "radius": be, "center": [-b[i] * be[i] * 0.5 for i in range(3)],
                   "color": [c * self.bounce for c in self._sun["color"]], "shadows": 0, "specular": 0,
                   "texture": "lights/defaultPointLight"}
             if self.lights.get(bounce_lid) != pb:
@@ -610,7 +625,7 @@ class SceneSync:
                         s = float(si.default_value)
             color = [float(x) * s * self.world_ambient for x in c[:3]]
         if self.sun_style == "DOOM":
-            center, ext = self.outdoor_box()
+            center, ext = self.outdoor_box(xy=3.0)                    # ambientLight спадает и по XY
             amb = {"color": color, "origin": center, "radius": ext, "texture": "lights/ambientLight"}
         else:
             center, ext = self.scene_box()

@@ -76,8 +76,8 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
         default="TIMELINE", update=_on_change)
     sun_scale: FloatProperty(
         name="Sun", description=("Engine light colour per unit of Blender Sun strength (W/m², with the light's exposure): "
-                                 "strength 5 x 0.2 = 1.0"),
-        default=0.2, min=0.0, soft_max=1.0, precision=3, update=_on_change)
+                                 "strength 3 x 0.333 = 1.0, as SUN_UNIT 3 of blender-xray"),
+        default=0.333, min=0.0, soft_max=1.0, precision=3, update=_on_change)
     lamp_scale: FloatProperty(
         name="Lamps", description="Engine light colour per watt of Blender point/spot/area lights: 1000 W x 0.001 = 1.0",
         default=0.001, min=0.0, soft_max=0.01, precision=4, update=_on_change)
