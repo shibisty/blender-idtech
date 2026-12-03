@@ -10,6 +10,7 @@
 extern float	CalcFov (float fov_x, float width, float height);		/* screen.c */
 extern qboolean	idb_vid_resize (int w, int h);						/* vid_idb.c */
 extern cvar_t	scr_viewsize;											/* screen.c */
+extern byte		*r_stack_start;											/* r_main.c */
 
 cvar_t	idb_port = {"idb_port", "47101"};
 
@@ -131,6 +132,9 @@ int idbq_render (int *w, int *h, const float origin[3], const float angles[3], f
 	/* the renderer draws only what the map covers (no clear: maps of the game are closed); the rest — colour 0 */
 	for (y = 0; y < H; y++)
 		memset (vid.buffer + y * vid.rowbytes, 0, W);
+	/* R_RenderView checks that it runs within 10000 bytes of the stack depth of R_Init (as from Host_Frame);
+	   the bridge calls it from a console command, deeper: the check gets this depth */
+	r_stack_start = (byte *)&viewsize;
 	R_RenderView ();
 	scr_viewsize.value = viewsize;
 

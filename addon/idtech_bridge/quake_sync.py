@@ -297,8 +297,9 @@ class QuakeSync:
                     last = e
                     if "too many" not in str(e):
                         raise
-                    log("quake: %s — бюджет %d -> %d" % (e, target, int(target * 0.6)))
-                    target = int(target * 0.6)
+                    k = min(0.9, e.scale or 0.6)
+                    log("quake: %s — бюджет %d -> %d" % (e, target, int(target * k)))
+                    target = int(target * k)
             else:
                 raise last
             path = self.map_path()

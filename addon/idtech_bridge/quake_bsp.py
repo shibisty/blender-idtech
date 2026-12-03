@@ -34,7 +34,8 @@ MAX_VERTS = 65535
 MAX_FACES = 65535
 MAX_NODES = 32767
 MAX_TEXINFO = 32767
-FULLBRIGHT_FIRST = 224          # цвета 224..255 палитры Quake светятся без освещения
+FULLBRIGHT_FIRST = 224
+LEAFS_PER_PLANE = 3.0           # оценка до постройки дерева (Bistro 03.12: 2457 плоскостей -> 7352 листа)          # цвета 224..255 палитры Quake светятся без освещения
 
 CONTENTS_EMPTY = -1
 CONTENTS_SOLID = -2
@@ -45,7 +46,9 @@ RANGESCALE = 0.5
 
 
 class BspError(Exception):
-    pass
+    def __init__(self, text, scale=None):
+        super().__init__(text)
+        self.scale = scale      # во сколько раз уменьшить сцену, чтобы влезло (оценка), или None
 
 
 # --- палитра и текстуры ----------------------------------------------------------------------------------------
@@ -414,6 +417,11 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
     if len(texinfo) > MAX_TEXINFO:
         raise BspError("too many texture projections: %d (Quake: %d)" % (len(texinfo), MAX_TEXINFO))
     say("quake bsp: %d triangles, %d planes, %d texinfo" % (len(tris), len(planes.normals), len(texinfo)))
+    # листьев = узлов + 1, узлов — плоскости с разрезами: на сценах из треугольников ~3 на плоскость
+    est = int(len(planes.normals) * LEAFS_PER_PLANE)
+    if est > MAX_LEAFS:
+        raise BspError("too many BSP leafs (Quake: %d, ~%d expected): simplify the scene" % (MAX_LEAFS, est),
+                       scale=MAX_LEAFS * 0.85 / est)
 
     # дерево
     pn = np.array(planes.normals)
@@ -457,7 +465,7 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         if parent is not None:
             nodes[parent][1 + which] = ref
         if len(leafs) > MAX_LEAFS:
-            raise BspError("too many BSP leafs (Quake: %d): simplify the scene" % MAX_LEAFS)
+            raise BspError("too many BSP leafs (Quake: %d): simplify the scene" % MAX_LEAFS, scale=0.75)
     say("quake bsp: %d nodes, %d leafs (%.1f s)" % (len(nodes), len(leafs), _now() - t0))
 
     # грани: разрезать по текстуре, рамки
