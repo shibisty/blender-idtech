@@ -196,6 +196,20 @@ T = {
         "текселя, свет — через 16: меньше разрешение — больше сцены влезает",
         "Роздільність текстур на карті: у текстур Quake близько 1 текселя на одиницю (дюйм). Грані ріжуться через 224 "
         "текселі, світло — через 16: менша роздільність — більше сцени вміщується"),
+    "Sky light (Quake)": ("Свет неба (Quake)", "Світло неба (Quake)"),
+    "Light of the sky dome as a share of the sun, with shadows: each lightmap sample sees part of the sky (as later Quake light tools; id's light.exe had none). 0: no sky light": (
+        "Свет небосвода в долях солнца, с тенями: каждая точка карты освещения видит часть неба (как поздние "
+        "утилиты света Quake; у light.exe id его не было). 0 — без света неба",
+        "Світло небосхилу в частках сонця, з тінями: кожна точка карти освітлення бачить частину неба (як пізні "
+        "утиліти світла Quake; у light.exe id його не було). 0 — без світла неба"),
+    "Sky samples (Quake)": ("Лучей к небу (Quake)", "Променів до неба (Quake)"),
+    "Rays to the sky per lightmap sample: more is smoother and slower": (
+        "Лучей к небу на точку карты освещения: больше — ровнее и медленнее",
+        "Променів до неба на точку карти освітлення: більше — рівніше й повільніше"),
+    "Exposure (Quake)": ("Экспозиция (Quake)", "Експозиція (Quake)"),
+    "Multiplier of the sun, sky and ambient light of the map (128 in the lightmap is the texture as is)": (
+        "Множитель солнца, неба и фонового света карты (128 в карте освещения — текстура как есть)",
+        "Множник сонця, неба та фонового світла карти (128 у карті освітлення — текстура як є)"),
     "Light radius (Quake)": ("Радиус света (Quake)", "Радіус світла (Quake)"),
     "Multiplier of the light value of point/spot lights (light.exe: radius and brightness at once); 1 = the radius of the Doom 3 exhibit (4 m per 100 W)": (
         "Множитель значения light точечных ламп и прожекторов (light.exe: радиус и яркость сразу); 1 — радиус "

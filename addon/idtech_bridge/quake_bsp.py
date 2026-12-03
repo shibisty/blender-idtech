@@ -746,7 +746,7 @@ def build_native(exe, workdir, tris, uvs, mats, materials, palette, lights=(), a
         f.write(two.tobytes())
         f.write(b"\0" * ((4 - len(tris) % 4) % 4))
         for L in lights:
-            kind = {"point": 0, "spot": 1, "sun": 2}[L.kind]
+            kind = {"point": 0, "spot": 1, "sun": 2, "sky": 3}[L.kind]
             o = L.origin or (0, 0, 0)
             d = L.direction or (0, 0, 0)
             f.write(struct.pack("<i3ff3fffi", kind, *[float(x) for x in o], float(L.light or 0),
@@ -916,6 +916,24 @@ def _light_faces(faces, fv, verts32, texinfo, pn, pd, lights, ambient, visible):
     acc = np.full(len(P), float(ambient))
     start = P + N * 1.0
     for L in lights:
+        if L.kind == "sky":
+            # доля видимого неба (как idb_qbsp.c): направления по полусфере, вес — косинус к нормали
+            n = max(4, min(64, int(L.light or 16)))
+            zz = 1.0 - (np.arange(n) + 0.5) / n
+            rr = np.sqrt(1 - zz * zz)
+            aa = np.arange(n) * 2.399963229728653
+            dirs = np.stack([rr * np.cos(aa), rr * np.sin(aa), zz], 1)
+            add = np.zeros(len(P))
+            for d in dirs:
+                c = N @ d
+                sel = c > 0
+                if L.shadows and sel.any():
+                    idx = np.nonzero(sel)[0]
+                    ok = visible(start[idx], start[idx] + d * 65536.0)
+                    sel[idx[~ok]] = False
+                add[sel] += c[sel]
+            acc += L.value * 2.0 * add / n
+            continue
         if L.kind == "sun":
             d = -np.asarray(L.direction, dtype=np.float64)
             d = d / (np.linalg.norm(d) or 1.0)

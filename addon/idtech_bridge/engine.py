@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.6.1"
+ADDON_VERSION = "0.7.0"
 
 _session = None
 _texture = None
@@ -168,6 +168,9 @@ def _configure_sync(scene):
         _sync.lamp_scale = float(s.quake_light_scale)
         _sync.world_ambient = float(s.world_ambient) if s.use_world_ambient else 0.0
         _sync.bounce = float(s.bounce)
+        _sync.sky = float(s.quake_sky)
+        _sync.sky_samples = int(s.quake_sky_samples)
+        _sync.exposure = float(s.quake_exposure)
         return
     _sync.flip_normal_y = bool(s.flip_normal_y)
     _sync.world_ambient = float(s.world_ambient) if s.use_world_ambient else 0.0

@@ -168,7 +168,10 @@ class IDB_PT_render(bpy.types.Panel):
     def _draw_quake(lay, s):
         col = lay.column(heading="Lighting")
         col.prop(s, "sun_scale")
+        col.prop(s, "quake_sky")
+        col.prop(s, "quake_sky_samples")
         col.prop(s, "bounce")
+        col.prop(s, "quake_exposure")
         col.prop(s, "quake_light_scale")
         col.prop(s, "use_world_ambient")
         sub = col.column()

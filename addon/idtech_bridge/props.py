@@ -153,6 +153,18 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
         description=("Texture resolution on the map: Quake textures have about 1 texel per unit (an inch). Faces are "
                      "cut every 224 texels and lit every 16: less resolution leaves room for more of the scene"),
         default=0.5, min=0.125, max=8.0, update=_on_change)
+    quake_sky: FloatProperty(
+        name="Sky light (Quake)",
+        description=("Light of the sky dome as a share of the sun, with shadows: each lightmap sample sees part of "
+                     "the sky (as later Quake light tools; id's light.exe had none). 0: no sky light"),
+        default=0.35, min=0.0, max=2.0, update=_on_change)
+    quake_sky_samples: IntProperty(
+        name="Sky samples (Quake)", description="Rays to the sky per lightmap sample: more is smoother and slower",
+        default=12, min=4, max=64, update=_on_change)
+    quake_exposure: FloatProperty(
+        name="Exposure (Quake)",
+        description="Multiplier of the sun, sky and ambient light of the map (128 in the lightmap is the texture as is)",
+        default=1.0, min=0.1, max=4.0, update=_on_change)
     quake_light_scale: FloatProperty(
         name="Light radius (Quake)",
         description=("Multiplier of the light value of point/spot lights (light.exe: radius and brightness at once); "

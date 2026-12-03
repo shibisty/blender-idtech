@@ -64,6 +64,9 @@ class QuakeSync:
         self.tool = tool                # idb_qbsp.exe рядом с хостом x64: карта всей сцены на C
         self.bsp2 = False               # хост x64 с правкой 0003 (hello: bsp2, bits 64) — карта любого размера
         self.bounce = 0.25
+        self.sky = 0.35                 # свет неба, доля солнца
+        self.sky_samples = 12
+        self.exposure = 1.0
 
     def map_path(self):
         return os.path.join(self.home, "id1", "maps", QUAKE_MAP + ".bsp")
@@ -122,8 +125,11 @@ class QuakeSync:
                     if sun is None:
                         d = (mw.to_3x3() @ mathutils.Vector((0, 0, -1))).normalized()
                         k = _energy(L) * self.sun_scale
-                        lum = 0.2126 * L.color[0] + 0.7152 * L.color[1] + 0.0722 * L.color[2]
-                        sun = quake_bsp.Light("sun", direction=tuple(d), value=min(255.0, 128.0 * LIGHT_SCALE * k * lum),
+                        # свет Quake одноцветный: сила по самому яркому каналу (по яркости тёплое солнце теряло
+                        # половину, 03.12)
+                        peak = max(float(L.color[0]), float(L.color[1]), float(L.color[2]))
+                        sun = quake_bsp.Light("sun", direction=tuple(d),
+                                              value=min(255.0, 128.0 * LIGHT_SCALE * k * peak * self.exposure),
                                               shadows=bool(L.use_shadow))
                     continue
                 if L.type not in ("POINT", "SPOT", "AREA"):
@@ -209,6 +215,12 @@ class QuakeSync:
                 d = sun.direction
                 b = (-d[0], -d[1], abs(d[2]) + 0.25)
                 lights.append(quake_bsp.Light("sun", direction=b, value=sun.value * self.bounce, shadows=False))
+        if self.sky > 0.0:
+            # свет неба: доля видимого неба над точкой, с тенями (поздние утилиты Quake: sunlight2/dirt; у light.exe
+            # id не было) — в долях солнца, без солнца — от «текстуры как есть»
+            base = sun.value if sun is not None else 128.0 * self.exposure
+            lights.append(quake_bsp.Light("sky", light=float(self.sky_samples), value=min(255.0, base * self.sky),
+                                          shadows=True))
         return objs, mats, lights, ambient, cam
 
     def _ambient(self, scene):
@@ -235,7 +247,7 @@ class QuakeSync:
                 if si is not None:
                     s = float(si.default_value)
         lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-        return min(255.0, 128.0 * LIGHT_SCALE * lum * s * self.world_ambient)
+        return min(255.0, 128.0 * LIGHT_SCALE * lum * s * self.world_ambient * self.exposure)
 
     # --- сборка -----------------------------------------------------------------------------------------
 
@@ -252,7 +264,8 @@ class QuakeSync:
                 h.update(hashlib.sha1(np.ascontiguousarray(m.rgb).tobytes()).digest())
         for L in lights:
             h.update(repr(sorted(vars(L).items())).encode())
-        h.update(repr((round(ambient, 3), self.tri_budget, self.density, self.big, self.bsp2)).encode())
+        h.update(repr((round(ambient, 3), self.tri_budget, self.density, self.big, self.bsp2, self.sky,
+                       self.sky_samples, self.exposure)).encode())
         return h.hexdigest()
 
     @staticmethod

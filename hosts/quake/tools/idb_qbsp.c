@@ -1199,6 +1199,27 @@ static int occluded (vec3 ov, vec3 dv, double tmax)
 /* lighting */
 
 static unsigned char	*lightdata;
+
+/* directions over the upper hemisphere (Fibonacci), turned per luxel: the samples of the sky light */
+#define SKY_MAX		64
+static vec3		sky_dir[SKY_MAX];
+static int		sky_n;
+
+static void sky_setup (void)
+{
+	int i, n = 0;
+	for (i = 0; i < nlights; i++)
+		if (lights[i].kind == 3 && lights[i].light > n)
+			n = (int)lights[i].light;
+	if (n > SKY_MAX) n = SKY_MAX;
+	if (n < 4) n = 4;
+	sky_n = n;
+	for (i = 0; i < n; i++)
+	{
+		double z = 1.0 - (i + 0.5) / n, r = sqrt (1 - z * z), a = i * 2.399963229728653;
+		sky_dir[i] = v3 (r * cos (a), r * sin (a), z);
+	}
+}
 static long long		lightsize;
 
 static void light_job (void *ctx, long long begin, long long end)
@@ -1255,6 +1276,29 @@ static void light_job (void *ctx, long long begin, long long end)
 				for (li = 0; li < nlights; li++)
 				{
 					const light_t *L = &lights[li];
+					if (L->kind == 3)
+					{
+						/* sky: the share of the sky dome seen from the luxel, cosine weighted (light from the sky of
+						   later Quake tools; id's light.exe had none) */
+						int		ns = sky_n, q, seen = 0;
+						double	sum = 0, rot = (double)((((unsigned)fi * 2654435761u) ^ ((unsigned)(t * 131 + s) * 40503u))
+										& 0xffff) / 65536.0 * 6.283185307;
+						double	cr = cos (rot), sr = sin (rot);
+						for (q = 0; q < ns; q++)
+						{
+							vec3	d = v3 (sky_dir[q].x * cr - sky_dir[q].y * sr, sky_dir[q].x * sr + sky_dir[q].y * cr,
+											sky_dir[q].z);
+							double	c = vdot (d, nrm);
+							if (c <= 0)
+								continue;
+							if (occluded (start, d, 65536.0))
+								continue;
+							sum += c;
+							seen++;
+						}
+						acc += L->value * 2.0 * sum / ns;
+						continue;
+					}
 					if (L->kind == 2)
 					{
 						vec3	d = vmul (L->dir, -1);
@@ -1515,6 +1559,7 @@ int main (int argc, char **argv)
 			fail ("lightmaps over 2 GB");
 	}
 	lightdata = (unsigned char *)xmalloc ((size_t)lightsize);
+	sky_setup ();
 	parallel (light_job, NULL, nfaces);
 	msg ("progress light %lld luxels (%.1f s)\n", lightsize, now_s () - t);
 
