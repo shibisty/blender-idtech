@@ -33,7 +33,9 @@ EXTENTS_MAX = 240               # размах после разрезания: 
                                 # (03.12: грани ровно 256 у нас, у MSVC — 272, «Bad surface extents»)
 MAX_LEAFS = 8192
 MAX_VERTS = 65535
-MAX_FACES = 65535
+MAX_FACES = 32767               # model.c читает номера граней (firstface узлов, marksurfaces листьев) через
+                                # LittleShort — со знаком: дальше 32767 указатели уходят назад (03.12: падение
+                                # в R_RecursiveWorldNode на карте из 43067 граней)
 MAX_NODES = 32767
 MAX_TEXINFO = 32767
 FULLBRIGHT_FIRST = 224
@@ -649,7 +651,7 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         lo, hi = box(lmin[li], lmax[li])
         lb.append(struct.pack("<ii3h3hHH4B", CONTENTS_EMPTY, -1, *lo, *hi, len(marks), len(fl), 0, 0, 0, 0))
         marks.extend(fl)
-    if len(marks) > 65535:
+    if len(marks) > MAX_FACES:
         raise BspError("too many leaf faces: %d" % len(marks))
     lumps[10] = b"".join(lb)
     lumps[11] = struct.pack("<%dH" % len(marks), *marks)
@@ -928,8 +930,9 @@ def check(data):
     no, nn = L(5, 24)
     if nl > MAX_LEAFS:
         raise BspError("leafs %d" % nl)
-    if nverts > MAX_VERTS or nfaces > MAX_FACES:
-        raise BspError("verts/faces")
+    if nverts > MAX_VERTS or nfaces > MAX_FACES or lump[11][1] // 2 > MAX_FACES or ntex > MAX_TEXINFO:
+        raise BspError("verts %d, faces %d, marks %d, texinfo %d: over the engine limits" % (
+            nverts, nfaces, lump[11][1] // 2, ntex))
     for i in range(nfaces):
         planenum, side, first, numedges, tex, s0, s1, s2, s3, lofs = struct.unpack_from("<hhihh4Bi", data, fo + 20 * i)
         if not (0 <= planenum < nplanes) or not (0 <= tex < ntex) or numedges < 3:
