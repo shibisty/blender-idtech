@@ -16,3 +16,10 @@ Rule: only what the tree needs to compile and link with a modern MSVC; renderer 
                                   VS2022+ calls LCMapStringEx (WINVER >= 0x600, the tree has 0x501 -> 0x601, Windows 7)
                                   and compares with the nullptr keyword, which idlib redefines as idNullPtr()
                                   (sys_types.h): #undef around the ATL/COM headers of that one file.
+0005-vertex-cache-size.patch       renderer/VertexCache.h: buffer sizes for offline rendering, not a console frame.
+                                  Static vertices 31 -> 256 MB, static indexes 31 -> 64 MB, per-frame vertices
+                                  31 -> 64 MB, per-frame indexes 31 -> 192 MB; handle offset 25 -> 28 bits (frame
+                                  counter 15 -> 12 bits) to address them. At release sizes a Blender scene (Bistro:
+                                  3 M vertices) overflows them: idLib::Error in a front-end job, heap corruption
+                                  (0xC0000374). Sizes only, as RBDOOM-3-BFG; drawing code unchanged. The bridge still
+                                  reports the use (status) and refuses a frame that would overflow.

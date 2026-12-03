@@ -131,7 +131,7 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
         name="Geometry budget (BFG)",
         description=("BFG keeps geometry in fixed 31 MB vertex caches and the engine is not changed: the scene is "
                      "simplified to this many vertices, large and near objects in view least"),
-        default=750000, min=10000, max=4000000, update=_on_change)
+        default=5000000, min=10000, max=50000000, update=_on_change)
     bfg_lod: BoolProperty(
         name="Simplify to fit",
         description=("Simplify objects (vertex clustering) so more of the scene fits the BFG budget. Off: objects stay "
