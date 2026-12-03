@@ -481,7 +481,7 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
             for v in _subdivide(p.v, texinfo[p.tex]):
                 faces.append((v, p.pid, p.side, p.tex, ni))
     if len(faces) > MAX_FACES:
-        raise BspError("too many faces: %d (Quake: %d)" % (len(faces), MAX_FACES))
+        raise BspError("too many faces: %d (Quake: %d)" % (len(faces), MAX_FACES), scale=MAX_FACES * 0.9 / len(faces))
 
     # вершины (общие), рёбра (у каждой грани свои: рендер кэширует рёбра на две грани с разных сторон)
     vindex, verts = {}, []
@@ -501,7 +501,7 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
             ids.pop()
         fv.append(ids)
     if len(verts) > MAX_VERTS:
-        raise BspError("too many vertices: %d (Quake: %d)" % (len(verts), MAX_VERTS))
+        raise BspError("too many vertices: %d (Quake: %d)" % (len(verts), MAX_VERTS), scale=MAX_VERTS * 0.9 / len(verts))
     verts32 = np.array(verts, dtype=np.float32)
 
     # порядок граней: по узлам (firstface/numfaces узла — подряд)

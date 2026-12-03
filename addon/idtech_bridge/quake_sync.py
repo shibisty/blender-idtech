@@ -41,7 +41,7 @@ class QuakeSync:
         self.lock = threading.Lock()
         self.palette = None
         self.last_hash = None
-        self.tri_budget = 12000
+        self.tri_budget = 30000
         self.density = 1.0
         self.sun_scale = 0.333
         self.lamp_scale = 1.0           # множитель радиуса «light» точечных ламп
@@ -222,6 +222,41 @@ class QuakeSync:
         return h.hexdigest()
 
     @staticmethod
+    def _plane_keys(pos):
+        """Ключи плоскостей треугольников (как quake_bsp._Planes: каноническая нормаль 0.02, расстояние 1),
+        площади."""
+        n = np.cross(pos[:, 1] - pos[:, 0], pos[:, 2] - pos[:, 0])
+        a = np.linalg.norm(n, axis=1)
+        ok = a > 1e-4
+        n = n[ok] / a[ok, None]
+        d = (n * pos[ok, 0]).sum(1)
+        i = np.argmax(np.abs(n), axis=1)
+        flip = n[np.arange(len(n)), i] < 0
+        n[flip] *= -1
+        d[flip] *= -1
+        k = np.concatenate([np.round(n / 0.02), np.round(d)[:, None]], axis=1).astype(np.int64)
+        return set(map(tuple, np.unique(k, axis=0).tolist())), float(a.sum() * 0.5)
+
+    def _select(self, objs, plane_budget, tri_cap, info):
+        """Целые объекты, пока плоскостей <= plane_budget и треугольников <= tri_cap: первыми — с наибольшей
+        площадью на плоскость (стены, мостовая, крыши), мелочь и гладкие меши выпадают. Без упрощения: плоские
+        поверхности остаются плоскими (кластеризация вершин делает из них много наклонных плоскостей — узлов)."""
+        order = sorted(range(len(objs)), key=lambda i: -info[i][1] / max(len(info[i][0]), 1))
+        planes, tris, out = set(), 0, []
+        for i in order:
+            keys, _ = info[i]
+            nt = len(objs[i][2])
+            if tris + nt > tri_cap:
+                continue
+            new = keys - planes
+            if len(planes) + len(new) > plane_budget:
+                continue
+            planes |= new
+            tris += nt
+            out.append(objs[i])
+        return out, len(planes)
+
+    @staticmethod
     def _simplify(objs, target):
         """Кластеризация вершин одной сеткой на всю сцену до target треугольников."""
         total = sum(len(o[2]) for o in objs)
@@ -279,16 +314,22 @@ class QuakeSync:
             if not objs:
                 raise quake_bsp.BspError("the scene has no geometry")
             total = sum(len(o[2]) for o in objs)
-            target = self.tri_budget
+            # листьев BSP ~3 на плоскость, а движок держит 8192 (буфер видимости): бюджет — плоскости
+            plane_budget = int(quake_bsp.MAX_LEAFS * 0.85 / quake_bsp.LEAFS_PER_PLANE)
+            tri_cap = self.tri_budget
+            info = [self._plane_keys(o[0]) for o in objs]
             last = None
-            for attempt in range(5):
-                simple = self._simplify(objs, target)
+            for attempt in range(6):
+                simple, np_ = self._select(objs, plane_budget, tri_cap, info)
+                if not simple:
+                    raise quake_bsp.BspError("no object fits the Quake map limits")
+                log("quake: объектов %d из %d, плоскостей %d (бюджет %d), треугольников %d" % (
+                    len(simple), len(objs), np_, plane_budget, sum(len(o[2]) for o in simple)))
                 tris = np.concatenate([o[0] for o in simple])
                 uvs = np.concatenate([o[1] for o in simple])
                 tm = np.concatenate([o[2] for o in simple])
                 two = np.concatenate([o[3] for o in simple])
-                # тени — по той же (упрощённой) геометрии, что в карте: по исходной точки отсчёта упрощённых
-                # граней оказываются под исходными поверхностями и всё темнеет (03.12)
+                # тени — по той же геометрии, что в карте
                 tracer = _bvh_tracer(simple)
                 try:
                     b = quake_bsp.build(tris, uvs, tm, mats, self.palette, lights=lights, ambient=ambient,
@@ -300,8 +341,12 @@ class QuakeSync:
                     if "too many" not in str(e):
                         raise
                     k = min(0.9, e.scale or 0.6)
-                    log("quake: %s — бюджет %d -> %d" % (e, target, int(target * k)))
-                    target = int(target * k)
+                    if "leafs" in str(e) or "nodes" in str(e) or "planes" in str(e):
+                        plane_budget = int(plane_budget * k)
+                    else:
+                        tri_cap = int(min(tri_cap, len(tris)) * k)
+                    log("quake: %s — плоскостей %d, треугольников до %d" % (e, plane_budget, tri_cap))
+                    target = tri_cap
             else:
                 raise last
             path = self.map_path()
@@ -311,7 +356,7 @@ class QuakeSync:
                 f.write(b.data)
             os.replace(tmp, path)
             self.last_hash = hsh
-            self.stats = dict(b.stats, source_triangles=total, budget=target)
+            self.stats = dict(b.stats, source_triangles=total, budget=tri_cap, plane_budget=plane_budget)
             self.budget_cut = (0, 0, 1 if len(tris) < total else 0)
             log("quake: карта %s: %s, %.1f с" % (path, self.stats, time.perf_counter() - t0))
             return True

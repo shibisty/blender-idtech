@@ -183,11 +183,13 @@ T = {
     "Quake: the 8-bit software renderer of WinQuake": (
         "Quake: 8-битный программный рендер WinQuake", "Quake: 8-бітний програмний рендер WinQuake"),
     "Triangles (Quake)": ("Треугольники (Quake)", "Трикутники (Quake)"),
-    "A Quake map of 1996 has thousands of faces, the engine allows at most 8192 BSP leafs: the scene is simplified (vertex clustering) to this many triangles; if the tree still does not fit, less": (
-        "Карта Quake 1996 года — тысячи граней, движок допускает не больше 8192 листьев BSP: сцена упрощается "
-        "(кластеризация вершин) до этого числа треугольников; если дерево всё равно не влезает — сильнее",
-        "Карта Quake 1996 року — тисячі граней, рушій допускає не більше 8192 листків BSP: сцена спрощується "
-        "(кластеризація вершин) до цього числа трикутників; якщо дерево все одно не вміщається — сильніше"),
+    "At most this many triangles of the scene go to the Quake map. The engine allows 8192 BSP leafs (about 2300 planes): whole objects go in, those with the most area per plane first (walls, streets, roofs); small and smooth objects are left out": (
+        "Не больше стольких треугольников сцены попадает в карту Quake. Движок допускает 8192 листа BSP (около 2300 "
+        "плоскостей): объекты берутся целиком, первыми — с наибольшей площадью на плоскость (стены, улицы, крыши); "
+        "мелкие и гладкие объекты выпадают",
+        "Не більше стількох трикутників сцени потрапляє в карту Quake. Рушій допускає 8192 листки BSP (близько 2300 "
+        "площин): об'єкти беруться цілком, першими — з найбільшою площею на площину (стіни, вулиці, дахи); дрібні "
+        "та гладкі об'єкти випадають"),
     "Texels per unit (Quake)": ("Текселей на единицу (Quake)", "Текселів на одиницю (Quake)"),
     "Texture resolution on the map: Quake textures have about 1 texel per unit (an inch)": (
         "Разрешение текстур на карте: у текстур Quake около 1 текселя на единицу (дюйм)",
