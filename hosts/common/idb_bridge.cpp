@@ -602,27 +602,42 @@ void idbBridge::RefreshStatic()
 // Per frame each light writes index lists into the frame index cache (31 MB): the lit triangles of every surface it
 // touches (R_AddSingleLight, culled lists of up to 3 indexes a triangle) and, if it casts shadows, a shadow volume of
 // every shadow-casting surface (front and back caps plus silhouette quads; ~6 indexes a triangle is the safe side).
-// The bridge's lights cover the whole scene, so every light touches every object. Overflow is idLib::Error in a job.
+// The sun, bounce and sky boxes cover the whole scene; lamps of the scene only what is inside their box. Overflow is idLib::Error in a job.
 static const int IDB_INDEX_MAX = VERTCACHE_INDEX_MEMORY_PER_FRAME / 4 * 3;
 
 int idbBridge::FrameIndexBytes() const
 {
-	int64 trisAll = 0, trisShadow = 0;
-	for ( int i = 0; i < m_objects.Num(); i++ ) {
-		trisAll += m_objects[i].tris;
-		if ( !m_objects[i].re.noShadow ) {
-			trisShadow += m_objects[i].tris;
-		}
-	}
-	int lights = m_ambient >= 0 ? 1 : 0, shadowLights = 0;
+	// per light only the objects inside its box (a lamp of the scene lights a few metres; the sun, bounce and sky
+	// boxes cover everything); an object is its bounding sphere
+	int64 tris = 0;
+	idList<const renderLight_t *> lights;
 	for ( int i = 0; i < m_lights.Num(); i++ ) {
-		lights++;
-		if ( !m_lights[i].rl.noShadows ) {
-			shadowLights++;
+		lights.Append( &m_lights[i].rl );
+	}
+	if ( m_ambient >= 0 ) {
+		lights.Append( &m_ambientParms );
+	}
+	for ( int l = 0; l < lights.Num(); l++ ) {
+		const renderLight_t &rl = *lights[l];
+		const bool box = rl.pointLight && !rl.parallel;
+		const idBounds lb( rl.origin - rl.lightRadius, rl.origin + rl.lightRadius );
+		for ( int i = 0; i < m_objects.Num(); i++ ) {
+			const idbObject &o = m_objects[i];
+			if ( box ) {
+				const idVec3 c = o.re.origin + o.re.axis * o.re.bounds.GetCenter();
+				const float r = o.re.bounds.GetRadius( o.re.bounds.GetCenter() );
+				if ( c.x + r < lb[0].x || c.x - r > lb[1].x || c.y + r < lb[0].y || c.y - r > lb[1].y ||
+					 c.z + r < lb[0].z || c.z - r > lb[1].z ) {
+					continue;
+				}
+			}
+			tris += o.tris * 3;							// lit triangles
+			if ( !rl.noShadows && !o.re.noShadow ) {
+				tris += o.tris * 6;						// shadow volume
+			}
 		}
 	}
-	const int64 bytes = ( trisAll * 3 * lights + trisShadow * 6 * shadowLights ) * (int64)sizeof( triIndex_t );
-	return (int)Min( bytes, (int64)0x7fffffff );
+	return (int)Min( tris * (int64)sizeof( triIndex_t ), (int64)0x7fffffff );
 }
 
 int idbBridge::DynamicVerts() const
