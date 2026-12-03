@@ -22,6 +22,7 @@ int				idbq_map_ready (void);				/* the client is in the game: world model loade
 const char *	idbq_map_name (void);				/* sv.name or "" */
 int				idbq_max_width (void);				/* MAXWIDTH of the renderer */
 int				idbq_max_height (void);
+int				idbq_max_leafs (void);				/* MAX_MAP_LEAFS: 8192, 65536 with patch 0002 */
 void			idbq_quit (void);					/* Host_Shutdown, exit */
 /* renders one view of the loaded world with r_refdef at w x h (clamped to the renderer's limits, the actual size
    is returned in *w, *h) and copies it as 8-bit RGB, rows top-down, through the palette pal (768 bytes; NULL: the

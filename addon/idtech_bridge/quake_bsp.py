@@ -38,8 +38,23 @@ MAX_FACES = 32767               # model.c читает номера граней
                                 # в R_RecursiveWorldNode на карте из 43067 граней)
 MAX_NODES = 32767
 MAX_TEXINFO = 32767
+
+
+class Limits:
+    """Пределы движка для карты. Оригинальный WinQuake — по умолчанию; big — хост с правкой
+    hosts/quake/patches/0002 (номера граней, проекций, плоскостей и детей узлов читаются без знака, буферы
+    видимости на 65536 листьев): узлов <= 32767 (hull 0 хранит их в short), листьев <= 32768, граней 65535."""
+
+    def __init__(self, big=False):
+        self.big = bool(big)
+        self.leafs = 32768 if big else MAX_LEAFS
+        self.faces = 65535 if big else MAX_FACES
+        self.nodes = MAX_NODES
+        self.texinfo = 65535 if big else MAX_TEXINFO
+        self.planes = 65535 if big else 32767
 FULLBRIGHT_FIRST = 224
-LEAFS_PER_PLANE = 3.0           # оценка до постройки дерева (Bistro 03.12: 2457 плоскостей -> 7352 листа)          # цвета 224..255 палитры Quake светятся без освещения
+LEAFS_PER_PLANE = 2.0           # оценка до постройки дерева (Bistro 03.12: 2457 плоскостей -> 7352 листа, шары — 1:1);
+                                # больше — дерево всё равно проверяет листья и бюджет уменьшается
 
 CONTENTS_EMPTY = -1
 CONTENTS_SOLID = -2
@@ -329,13 +344,14 @@ def _round16(x):
 
 
 def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided=None, density=1.0,
-          tracer=None, player_start=None, plane_q=(0.02, 1.0), log=None):
+          tracer=None, player_start=None, plane_q=(0.02, 1.0), log=None, limits=None):
     """tris (N, 3, 3) — треугольники в единицах Quake (обход Blender: против часовой с лицевой стороны),
     uvs (N, 3, 2), mats (N,) — номер материала, materials — [Material], palette (256, 3) uint8,
     lights — [Light], ambient — добавка 0..255 ко всем граням, two_sided (N,) bool — грань видна с обеих сторон,
     density — текселей на единицу (Quake ≈ 1), tracer — visible(starts, ends) или None (тени numpy).
     Возвращает Build."""
     t0 = _now()
+    lim = limits or Limits()
     tris = np.asarray(tris, dtype=np.float64).reshape(-1, 3, 3)
     uvs = np.asarray(uvs, dtype=np.float64).reshape(-1, 3, 2)
     mats = np.asarray(mats, dtype=np.int64).reshape(-1)
@@ -425,16 +441,17 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         polys.append(Poly(q, pid, side, ti))
         if two[i]:
             polys.append(Poly(p.copy(), pid, 1 - side, ti))
-    if len(planes.normals) > 32767:
-        raise BspError("too many planes: %d (Quake: 32767): simplify the scene" % len(planes.normals))
-    if len(texinfo) > MAX_TEXINFO:
-        raise BspError("too many texture projections: %d (Quake: %d)" % (len(texinfo), MAX_TEXINFO))
+    if len(planes.normals) > lim.planes:
+        raise BspError("too many planes: %d (Quake: %d): simplify the scene" % (len(planes.normals), lim.planes))
+    if len(texinfo) > lim.texinfo:
+        raise BspError("too many texture projections: %d (Quake: %d)" % (len(texinfo), lim.texinfo),
+                       scale=lim.texinfo * 0.9 / len(texinfo))
     say("quake bsp: %d triangles, %d planes, %d texinfo" % (len(tris), len(planes.normals), len(texinfo)))
     # листьев = узлов + 1, узлов — плоскости с разрезами: на сценах из треугольников ~3 на плоскость
     est = int(len(planes.normals) * LEAFS_PER_PLANE)
-    if est > MAX_LEAFS:
-        raise BspError("too many BSP leafs (Quake: %d, ~%d expected): simplify the scene" % (MAX_LEAFS, est),
-                       scale=MAX_LEAFS * 0.85 / est)
+    if est > lim.leafs:
+        raise BspError("too many BSP leafs (Quake: %d, ~%d expected): simplify the scene" % (lim.leafs, est),
+                       scale=lim.leafs * 0.85 / est)
 
     # дерево
     pn = np.array(planes.normals)
@@ -471,14 +488,14 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
                         back.append(Poly(b, p.pid, p.side, p.tex))
             ref = len(nodes)
             nodes.append([pid, None, None, on])
-            if len(nodes) > MAX_NODES:
-                raise BspError("too many BSP nodes (Quake: %d): simplify the scene" % MAX_NODES)
+            if len(nodes) > lim.nodes:
+                raise BspError("too many BSP nodes (Quake: %d): simplify the scene" % lim.nodes, scale=0.75)
             stack.append((back, ref, 1))
             stack.append((front, ref, 0))
         if parent is not None:
             nodes[parent][1 + which] = ref
-        if len(leafs) > MAX_LEAFS:
-            raise BspError("too many BSP leafs (Quake: %d): simplify the scene" % MAX_LEAFS, scale=0.75)
+        if len(leafs) > lim.leafs:
+            raise BspError("too many BSP leafs (Quake: %d): simplify the scene" % lim.leafs, scale=0.75)
     say("quake bsp: %d nodes, %d leafs (%.1f s)" % (len(nodes), len(leafs), _now() - t0))
 
     # грани: разрезать по текстуре, рамки
@@ -487,8 +504,8 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         for p in nd[3]:
             for v in _subdivide(p.v, texinfo[p.tex]):
                 faces.append((v, p.pid, p.side, p.tex, ni))
-    if len(faces) > MAX_FACES:
-        raise BspError("too many faces: %d (Quake: %d)" % (len(faces), MAX_FACES), scale=MAX_FACES * 0.9 / len(faces))
+    if len(faces) > lim.faces:
+        raise BspError("too many faces: %d (Quake: %d)" % (len(faces), lim.faces), scale=lim.faces * 0.9 / len(faces))
 
     # вершины (общие), рёбра (у каждой грани свои: рендер кэширует рёбра на две грани с разных сторон)
     # Размах текстуры проверяется ещё раз на сваренных float-вершинах тем же счётом, что CalcSurfaceExtents
@@ -531,8 +548,8 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
     faces = out_faces
     if dropped:
         say("quake bsp: %d tiny faces dropped (texture extents)" % dropped)
-    if len(faces) > MAX_FACES:
-        raise BspError("too many faces: %d (Quake: %d)" % (len(faces), MAX_FACES), scale=MAX_FACES * 0.9 / len(faces))
+    if len(faces) > lim.faces:
+        raise BspError("too many faces: %d (Quake: %d)" % (len(faces), lim.faces), scale=lim.faces * 0.9 / len(faces))
     if len(verts) > MAX_VERTS:
         raise BspError("too many vertices: %d (Quake: %d)" % (len(verts), MAX_VERTS), scale=MAX_VERTS * 0.9 / len(verts))
     verts32 = np.array(verts, dtype=np.float32)
@@ -622,9 +639,11 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         lo, hi = box(nmin[ni], nmax[ni])
         fl = node_faces[ni]
         first = fl[0] if fl else 0
-        c0 = nd[1] if nd[1] >= 0 else nd[1]
-        c1 = nd[2] if nd[2] >= 0 else nd[2]
-        nb.append(struct.pack("<ihh3h3hHH", nd[0], c0, c1, *lo, *hi, first, len(fl)))
+        # дети: узел — его номер, лист l — 65535 - l (то же, что short -(l + 1) у карт игры; правка 0002 читает
+        # без знака и пускает листья дальше 32767)
+        c0 = nd[1] if nd[1] >= 0 else 65535 - (-nd[1] - 1)
+        c1 = nd[2] if nd[2] >= 0 else 65535 - (-nd[2] - 1)
+        nb.append(struct.pack("<iHH3h3hHH", nd[0], c0, c1, *lo, *hi, first, len(fl)))
     lumps[5] = b"".join(nb)
     lumps[6] = b"".join(struct.pack("<8fii", *ti[0], ti[2], *ti[1], ti[3], ti[4], 0) for ti in texinfo)
     # грани, рёбра
@@ -637,7 +656,7 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         for k in range(len(ids)):
             edges.append(struct.pack("<HH", ids[k], ids[(k + 1) % len(ids)]))
             surfedges.append(len(edges) - 1)
-        fb.append(struct.pack("<hhihh4Bi", f[1], f[2], first, len(ids), f[3], 0, 255, 255, 255, light_ofs[fi]))
+        fb.append(struct.pack("<HhiHH4Bi", f[1], f[2], first, len(ids), f[3], 0, 255, 255, 255, light_ofs[fi]))
     lumps[7] = b"".join(fb)
     lumps[8] = light_bytes
     lumps[9] = b""
@@ -651,7 +670,7 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         lo, hi = box(lmin[li], lmax[li])
         lb.append(struct.pack("<ii3h3hHH4B", CONTENTS_EMPTY, -1, *lo, *hi, len(marks), len(fl), 0, 0, 0, 0))
         marks.extend(fl)
-    if len(marks) > MAX_FACES:
+    if len(marks) > lim.faces:
         raise BspError("too many leaf faces: %d" % len(marks))
     lumps[10] = b"".join(lb)
     lumps[11] = struct.pack("<%dH" % len(marks), *marks)
@@ -894,8 +913,9 @@ class _Writer:
 
 # --- проверка (как Mod_LoadBrushModel) -----------------------------------------------------------------------------
 
-def check(data):
+def check(data, limits=None):
     """Читает BSP и проверяет то, на чём движок остановится Sys_Error или испортит память. Возвращает статистику."""
+    lim = limits or Limits()
     ver = struct.unpack_from("<i", data, 0)[0]
     if ver != BSPVERSION:
         raise BspError("version %d" % ver)
@@ -928,13 +948,13 @@ def check(data):
         sizes.append((w, h))
     lo, nl = L(10, 28)
     no, nn = L(5, 24)
-    if nl > MAX_LEAFS:
-        raise BspError("leafs %d" % nl)
-    if nverts > MAX_VERTS or nfaces > MAX_FACES or lump[11][1] // 2 > MAX_FACES or ntex > MAX_TEXINFO:
+    if nl > lim.leafs or nn > lim.nodes:
+        raise BspError("leafs %d, nodes %d: over the engine limits" % (nl, nn))
+    if nverts > MAX_VERTS or nfaces > lim.faces or lump[11][1] // 2 > lim.faces or ntex > lim.texinfo:
         raise BspError("verts %d, faces %d, marks %d, texinfo %d: over the engine limits" % (
             nverts, nfaces, lump[11][1] // 2, ntex))
     for i in range(nfaces):
-        planenum, side, first, numedges, tex, s0, s1, s2, s3, lofs = struct.unpack_from("<hhihh4Bi", data, fo + 20 * i)
+        planenum, side, first, numedges, tex, s0, s1, s2, s3, lofs = struct.unpack_from("<HhiHH4Bi", data, fo + 20 * i)
         if not (0 <= planenum < nplanes) or not (0 <= tex < ntex) or numedges < 3:
             raise BspError("face %d: bad references" % i)
         idx = []
@@ -952,8 +972,10 @@ def check(data):
         if (ext > 256).any():
             raise BspError("Bad surface extents (face %d: %s)" % (i, ext))
     for i in range(nn):
-        planenum, c0, c1 = struct.unpack_from("<ihh", data, no + 24 * i)
+        planenum, c0, c1 = struct.unpack_from("<iHH", data, no + 24 * i)
         for c in (c0, c1):
-            if c >= nn or (c < 0 and -c - 1 >= nl):
+            # оригинальный движок: short, отрицательные — листья; правка 0002: без знака, листья — 65535 - номер
+            leaf = (65535 - c) if (c >= nn if lim.big else c >= 32768) else None
+            if leaf is None and c >= nn or leaf is not None and leaf >= nl:
                 raise BspError("node %d: bad child %d" % (i, c))
     return {"planes": nplanes, "vertices": nverts, "faces": nfaces, "leafs": nl, "nodes": nn, "textures": nmip}

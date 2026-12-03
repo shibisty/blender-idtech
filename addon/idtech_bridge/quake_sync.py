@@ -56,6 +56,7 @@ class QuakeSync:
         self.sent_verts = 0
         self._img_cache = {}
         self._env_mean = {}
+        self.big = False                # хост с правкой 0002 (hello: max_leafs > 8192) — карты больше
         self.bounce = 0.25
 
     def map_path(self):
@@ -236,7 +237,7 @@ class QuakeSync:
                 h.update(hashlib.sha1(np.ascontiguousarray(m.rgb).tobytes()).digest())
         for L in lights:
             h.update(repr(sorted(vars(L).items())).encode())
-        h.update(repr((round(ambient, 3), self.tri_budget, self.density)).encode())
+        h.update(repr((round(ambient, 3), self.tri_budget, self.density, self.big)).encode())
         return h.hexdigest()
 
     @staticmethod
@@ -343,9 +344,10 @@ class QuakeSync:
                 raise quake_bsp.BspError("the scene has no geometry")
             total = sum(len(o[2]) for o in objs)
             # листьев BSP ~3 на плоскость, а движок держит 8192 (буфер видимости): бюджет — плоскости
-            plane_budget = int(quake_bsp.MAX_LEAFS * 0.85 / quake_bsp.LEAFS_PER_PLANE)
+            lim = quake_bsp.Limits(self.big)
+            plane_budget = int(lim.leafs * 0.85 / quake_bsp.LEAFS_PER_PLANE)
             tri_cap = self.tri_budget
-            face_budget = quake_bsp.MAX_FACES * 0.5        # дерево режет грани плоскостями: запас вдвое
+            face_budget = lim.faces * 0.5                  # дерево режет грани плоскостями: запас вдвое
             info = [self._plane_keys(o[0]) for o in objs]
             last = None
             for attempt in range(6):
@@ -363,7 +365,7 @@ class QuakeSync:
                 try:
                     b = quake_bsp.build(tris, uvs, tm, mats, self.palette, lights=lights, ambient=ambient,
                                         two_sided=two, density=self.density, tracer=tracer, player_start=cam,
-                                        log=log)
+                                        log=log, limits=lim)
                     break
                 except quake_bsp.BspError as e:
                     last = e
@@ -380,7 +382,7 @@ class QuakeSync:
                     target = tri_cap
             else:
                 raise last
-            quake_bsp.check(b.data)                 # то, на чём движок остановится Sys_Error, — здесь, с понятной ошибкой
+            quake_bsp.check(b.data, lim)                 # то, на чём движок остановится Sys_Error, — здесь, с понятной ошибкой
             path = self.map_path()
             os.makedirs(os.path.dirname(path), exist_ok=True)
             tmp = path + ".tmp"

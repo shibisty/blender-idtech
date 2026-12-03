@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.3.10"
+ADDON_VERSION = "0.4.0"
 
 _session = None
 _texture = None
@@ -224,6 +224,7 @@ def sync_scene(depsgraph, force=False):
     if isinstance(_sync, quake_sync.QuakeSync):
         # Quake: сцена — карта; новая карта только если сцена поменялась (хэш в QuakeSync)
         _configure_sync(scene)
+        _sync.big = int(sess.info.get("max_leafs", 8192)) > 8192   # хост с правкой 0002 — большие карты
         _sync_dirty = False
         _dirty_full = _dirty_other = False
         _dirty_geom.clear()

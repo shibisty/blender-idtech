@@ -134,7 +134,8 @@ private:
 		w.i("id", id).b("ok", true).s("engine", idbq_engine_name()).i("proto", IDB_PROTO_VERSION)
 		 .s("renderer", "software").s("map", idbq_map_name()).s("gamedir", idbq_gamedir())
 		 .s("gl_vendor", "").s("gl_renderer", "WinQuake software renderer").s("gl_version", "")
-		 .i("max_w", idbq_max_width()).i("max_h", idbq_max_height());
+		 .i("max_w", idbq_max_width()).i("max_h", idbq_max_height())
+		 .i("max_leafs", idbq_max_leafs());
 		w.begin_arr("renderers").item("software").end_arr();
 		w.begin_arr("maps").end_arr();
 		Reply(w);

@@ -88,6 +88,11 @@ int idbq_max_height (void)
 	return MAXHEIGHT;
 }
 
+int idbq_max_leafs (void)
+{
+	return MAX_MAP_LEAFS;
+}
+
 void idbq_quit (void)
 {
 	Sys_Quit ();
