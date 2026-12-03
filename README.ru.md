@@ -8,7 +8,7 @@ Blender отдаёт сцену (камеру, меши, материалы, л�
 тот же транспорт, та же схема сборки и аддона.
 
 Протокол: [doc/protocol.md](doc/protocol.md). Этапы музея (и что дальше: dhewm3, RBDOOM-3-BFG, Quake III, Quake 2):
-[doc/museum.md](doc/museum.md).
+[doc/museum.md](doc/museum.md). Что умеет каждый экспонат, от Quake до BFG: [doc/support.md](doc/support.md).
 
 | Экспонат | Рендеры | Хост | Состояние |
 |---|---|---|---|

@@ -8,7 +8,7 @@ idTech 4 engine and shows the frame rendered by the game's real renderer, in the
 as [blender-xray](../blender-xray) (the X-Ray museum): same transport, same build and add-on layout.
 
 Protocol: [doc/protocol.md](doc/protocol.md). Museum stages (and what comes next: dhewm3, RBDOOM-3-BFG, Quake III,
-Quake 2): [doc/museum.md](doc/museum.md).
+Quake 2): [doc/museum.md](doc/museum.md). What each exhibit supports, Quake to BFG: [doc/support.md](doc/support.md) (Russian).
 
 | Exhibit | Renderers | Host | Status |
 |---|---|---|---|
