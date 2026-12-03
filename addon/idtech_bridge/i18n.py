@@ -174,6 +174,47 @@ T = {
     "Motion blur (r_motionBlur)": ("Размытие движения (r_motionBlur)", "Розмиття руху (r_motionBlur)"),
     "BFG: motion blur quality, 0 = off": ("BFG: качество размытия движения, 0 — выкл", "BFG: якість розмиття руху, 0 — вимк"),
 
+    # экспонат Quake
+    "Quake": ("Quake", "Quake"),
+    "WinQuake GPL source release (1999), software renderer; the scene becomes a BSP map with baked lightmaps": (
+        "Исходники WinQuake под GPL (1999), программный рендер; сцена становится картой BSP с запечённым светом",
+        "Вихідні коди WinQuake під GPL (1999), програмний рендер; сцена стає картою BSP із запеченим світлом"),
+    "Software": ("Программный", "Програмний"),
+    "Quake: the 8-bit software renderer of WinQuake": (
+        "Quake: 8-битный программный рендер WinQuake", "Quake: 8-бітний програмний рендер WinQuake"),
+    "Triangles (Quake)": ("Треугольники (Quake)", "Трикутники (Quake)"),
+    "A Quake map of 1996 has thousands of faces, the engine allows at most 8192 BSP leafs: the scene is simplified (vertex clustering) to this many triangles; if the tree still does not fit, less": (
+        "Карта Quake 1996 года — тысячи граней, движок допускает не больше 8192 листьев BSP: сцена упрощается "
+        "(кластеризация вершин) до этого числа треугольников; если дерево всё равно не влезает — сильнее",
+        "Карта Quake 1996 року — тисячі граней, рушій допускає не більше 8192 листків BSP: сцена спрощується "
+        "(кластеризація вершин) до цього числа трикутників; якщо дерево все одно не вміщається — сильніше"),
+    "Texels per unit (Quake)": ("Текселей на единицу (Quake)", "Текселів на одиницю (Quake)"),
+    "Texture resolution on the map: Quake textures have about 1 texel per unit (an inch)": (
+        "Разрешение текстур на карте: у текстур Quake около 1 текселя на единицу (дюйм)",
+        "Роздільність текстур на карті: у текстур Quake близько 1 текселя на одиницю (дюйм)"),
+    "Light radius (Quake)": ("Радиус света (Quake)", "Радіус світла (Quake)"),
+    "Multiplier of the light value of point/spot lights (light.exe: radius and brightness at once); 1 = the radius of the Doom 3 exhibit (4 m per 100 W)": (
+        "Множитель значения light точечных ламп и прожекторов (light.exe: радиус и яркость сразу); 1 — радиус "
+        "экспоната Doom 3 (4 м на 100 Вт)",
+        "Множник значення light точкових ламп і прожекторів (light.exe: радіус і яскравість одразу); 1 — радіус "
+        "експоната Doom 3 (4 м на 100 Вт)"),
+    "%d of %d triangles, %d faces, %d leafs, %d textures": (
+        "%d из %d треугольников, %d граней, %d листьев, %d текстур",
+        "%d з %d трикутників, %d граней, %d листків, %d текстур"),
+    "Quake (WinQuake, software)": ("Quake (WinQuake, программный)", "Quake (WinQuake, програмний)"),
+    "Quake host": ("Хост Quake", "Хост Quake"),
+    "quake_idb.exe in runtime/quake/bin made by build.bat. Empty: next to the Doom 3 host": (
+        "quake_idb.exe в runtime/quake/bin из build.bat. Пусто: рядом с хостом Doom 3",
+        "quake_idb.exe у runtime/quake/bin з build.bat. Порожньо: поруч із хостом Doom 3"),
+    "Quake game": ("Игра Quake", "Гра Quake"),
+    "Quake folder with id1/pak0.pak and id1/pak1.pak (the registered game: Steam, GOG, CD). Empty: runtime/quake/game_path.txt": (
+        "Папка Quake с id1/pak0.pak и id1/pak1.pak (полная игра: Steam, GOG, CD). Пусто: runtime/quake/game_path.txt",
+        "Тека Quake з id1/pak0.pak та id1/pak1.pak (повна гра: Steam, GOG, CD). Порожньо: runtime/quake/game_path.txt"),
+    "no id1/pak0.pak in the game folder: %s": ("в папке игры нет id1/pak0.pak: %s", "у теці гри немає id1/pak0.pak: %s"),
+    "Quake shareware (only pak0.pak) does not load other maps: the registered game (id1/pak1.pak) is needed": (
+        "Shareware-версия Quake (только pak0.pak) не загружает чужие карты: нужна полная игра (id1/pak1.pak)",
+        "Shareware-версія Quake (лише pak0.pak) не завантажує чужі карти: потрібна повна гра (id1/pak1.pak)"),
+
     # настройки аддона
     "Doom 3 host": ("Хост Doom 3", "Хост Doom 3"),
     "DOOM3.exe in runtime/doom3/bin made by build.bat (next to it: the bridge gamex86.dll)": (

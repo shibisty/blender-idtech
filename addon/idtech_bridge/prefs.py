@@ -29,6 +29,15 @@ class IDB_Preferences(bpy.types.AddonPreferences):
         name="BFG game",
         description="Doom 3 BFG Edition folder with base/*.resources. Empty: runtime/doom3-bfg/game_path.txt",
         subtype="DIR_PATH")
+    quake_exe: StringProperty(
+        name="Quake host",
+        description="quake_idb.exe in runtime/quake/bin made by build.bat. Empty: next to the Doom 3 host",
+        subtype="FILE_PATH")
+    quake_game: StringProperty(
+        name="Quake game",
+        description=("Quake folder with id1/pak0.pak and id1/pak1.pak (the registered game: Steam, GOG, CD). "
+                     "Empty: runtime/quake/game_path.txt"),
+        subtype="DIR_PATH")
     mode: EnumProperty(
         name="Host",
         items=[("launch", "Launch", "The add-on starts and closes the host itself"),
@@ -45,16 +54,16 @@ class IDB_Preferences(bpy.types.AddonPreferences):
     extra_args: StringProperty(name="Extra arguments", description="Additional engine command line, e.g. +set r_multiSamples 4")
 
     def exe_for(self, profile):
-        own = {"doom3": self.doom3_exe, "doom3-bfg": self.bfg_exe}.get(profile, "")
+        own = {"doom3": self.doom3_exe, "doom3-bfg": self.bfg_exe, "quake": getattr(self, "quake_exe", "")}.get(profile, "")
         if own:
             return bpy.path.abspath(own)
-        base = bpy.path.abspath(self.doom3_exe or self.bfg_exe)
+        base = bpy.path.abspath(self.doom3_exe or self.bfg_exe or getattr(self, "quake_exe", ""))
         if base and profile in EXHIBITS:
             return os.path.normpath(os.path.join(os.path.dirname(base), "..", "..", profile, "bin", EXHIBITS[profile]["exe"]))
         return ""
 
     def game_for(self, profile):
-        own = {"doom3": self.doom3_game, "doom3-bfg": self.bfg_game}.get(profile, "")
+        own = {"doom3": self.doom3_game, "doom3-bfg": self.bfg_game, "quake": getattr(self, "quake_game", "")}.get(profile, "")
         if own:
             return os.path.normpath(bpy.path.abspath(own))
         exe = self.exe_for(profile)
@@ -84,6 +93,14 @@ class IDB_Preferences(bpy.types.AddonPreferences):
         box.prop(self, "bfg_game")
         if not self.bfg_game:
             box.label(text=i18n.tr("Current: %s", self.game_for("doom3-bfg") or "-"), translate=False)
+        box = col.box()
+        box.label(text="Quake (WinQuake, software)")
+        box.prop(self, "quake_exe")
+        if not self.quake_exe:
+            box.label(text=i18n.tr("Current: %s", self.exe_for("quake") or "-"), translate=False)
+        box.prop(self, "quake_game")
+        if not self.quake_game:
+            box.label(text=i18n.tr("Current: %s", self.game_for("quake") or "-"), translate=False)
         col.prop(self, "show_window")
         col.prop(self, "extra_args")
 

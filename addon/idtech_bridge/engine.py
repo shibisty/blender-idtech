@@ -8,12 +8,12 @@ import gpu
 import numpy as np
 from gpu_extras.presets import draw_texture_2d
 
-from . import client, coords, i18n, prefs, props, scene_sync
+from . import client, coords, i18n, prefs, props, quake_sync, scene_sync
 from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.2.17"
+ADDON_VERSION = "0.3.0"
 
 _session = None
 _texture = None
@@ -89,7 +89,10 @@ def session_for(cfg, start=True):
             os.makedirs(cfg.home, exist_ok=True)
         log("аддон %s: запуск %s (%s), рендер %s, карта %r, игра %s" % (
             ADDON_VERSION, cfg.exe, cfg.profile, cfg.renderer, cfg.map, cfg.game_root))
-        _sync = scene_sync.SceneSync(cfg.home)
+        if cfg.profile == "quake":
+            _sync = quake_sync.QuakeSync(cfg.home, cfg.game_root)
+        else:
+            _sync = scene_sync.SceneSync(cfg.home)
         if cfg.profile == "doom3-bfg":
             _sync.clouds_ok = scene_sync.provide_game_image(cfg.home, getattr(cfg, "d3_game", ""))
             if not _sync.clouds_ok:
@@ -111,6 +114,10 @@ def session_for(cfg, start=True):
 
 def current_session():
     return _session
+
+
+def current_sync():
+    return _sync
 
 
 _dirty_full = True
@@ -153,6 +160,13 @@ def mark_updates(depsgraph):
 def _configure_sync(scene):
     s = scene.idb
     _sync.units = float(s.units_per_meter)
+    if isinstance(_sync, quake_sync.QuakeSync):
+        _sync.tri_budget = int(s.quake_tri_budget)
+        _sync.density = float(s.quake_density)
+        _sync.sun_scale = float(s.sun_scale)
+        _sync.lamp_scale = float(s.quake_light_scale)
+        _sync.world_ambient = float(s.world_ambient) if s.use_world_ambient else 0.0
+        return
     _sync.flip_normal_y = bool(s.flip_normal_y)
     _sync.world_ambient = float(s.world_ambient) if s.use_world_ambient else 0.0
     _sync.sun_scale = float(s.sun_scale)
@@ -206,6 +220,22 @@ def sync_scene(depsgraph, force=False):
     if not (force or _sync_dirty):
         return False
     scene = depsgraph.scene
+    if isinstance(_sync, quake_sync.QuakeSync):
+        # Quake: сцена — карта; новая карта только если сцена поменялась (хэш в QuakeSync)
+        _configure_sync(scene)
+        _sync_dirty = False
+        _dirty_full = _dirty_other = False
+        _dirty_geom.clear()
+        try:
+            changed = _sync.build(depsgraph, log=log)
+            _sync.message = ""
+        except Exception as e:    # noqa: BLE001
+            _sync.message = str(e)
+            log("quake: карта не собрана: %s" % e)
+            raise
+        if changed or sess.loaded_map is None:
+            sess.load_map_now(session_mod.QUAKE_MAP)
+        return True
     units_before = _sync.units
     _configure_sync(scene)
     if _sync.units != units_before:
@@ -306,7 +336,7 @@ class IDB_RenderEngine(bpy.types.RenderEngine):
             self.report({"ERROR"}, i18n.tr("idTech: %s", i18n.err(e)))
             return
         log("F12: экспонат %s, рендер %s, карта %r, состояние %s" % (cfg.profile, cfg.renderer, cfg.map, sess.state))
-        while not (sess.state == Session.READY and sess.loaded_map == cfg.map) and \
+        while not (sess.state == Session.READY and (sess.loaded_map == cfg.map or cfg.profile == "quake")) and \
                 sess.state not in (Session.ERROR, Session.STOPPED):
             if self.test_break():
                 return

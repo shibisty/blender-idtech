@@ -21,7 +21,10 @@ log = _print_log        # engine.py подменяет на журнал адд�
 EXHIBITS = {
     "doom3": {"exe": "DOOM3.exe", "renderers": ("best", "arb", "arb2", "nv10", "nv20", "r200")},
     "doom3-bfg": {"exe": "Doom3BFG.exe", "renderers": ("glsl",)},
+    # сцена — карта BSP29, которую строит аддон (quake_sync.py); рендер — программный WinQuake
+    "quake": {"exe": "quake_idb.exe", "renderers": ("software",)},
 }
+QUAKE_MAP = "idb_scene"
 RENDERERS = {k: v["renderers"] for k, v in EXHIBITS.items()}
 
 
@@ -79,6 +82,8 @@ def host_command(cfg, port):
         raise client.IdbError("renderer %s is not available in %s", cfg.renderer, cfg.profile)
     if not cfg.exe or not os.path.isfile(cfg.exe):
         raise client.IdbError("host executable not found: %s (run build.bat)", cfg.exe or "-")
+    if cfg.profile == "quake":
+        return _quake_command(cfg, port)
     game = cfg.game_root
     if not game or not os.path.isdir(os.path.join(game, "base")):
         raise client.IdbError("no base folder in the game folder: %s", game or "-")
@@ -109,10 +114,69 @@ def host_command(cfg, port):
     return args, bindir, home
 
 
+def quake_paks(game):
+    """PAK игры Quake (id1/pak0.pak, pak1.pak, ...) — пути. Нужна полная версия: shareware-движок отказывается
+    от любых чужих данных (COM_CheckRegistered: «You must have the registered version to use modified games»),
+    а карта сцены — чужие данные."""
+    id1 = os.path.join(game or "", "id1")
+    if not os.path.isdir(id1):
+        id1 = os.path.join(game or "", "ID1")
+    paks = []
+    for i in range(10):
+        p = os.path.join(id1, "pak%d.pak" % i)
+        if not os.path.isfile(p):
+            p = os.path.join(id1, "PAK%d.PAK" % i)
+        if not os.path.isfile(p):
+            break
+        paks.append(p)
+    return paks
+
+
+def _quake_command(cfg, port):
+    """Quake: каталог игры движка (-basedir) — runtime\\quake\\home: в home\\id1 — PAK игры (жёсткие ссылки или
+    копии) и maps\\idb_scene.bsp от аддона; установленная игра не меняется."""
+    paks = quake_paks(cfg.game_root)
+    if not paks:
+        raise client.IdbError("no id1/pak0.pak in the game folder: %s", cfg.game_root or "-")
+    if len(paks) < 2:
+        raise client.IdbError("Quake shareware (only pak0.pak) does not load other maps: the registered game "
+                              "(id1/pak1.pak) is needed")
+    home = cfg.home or default_home(cfg.exe)
+    bindir = os.path.dirname(os.path.abspath(cfg.exe))
+    args = [cfg.exe, "-basedir", os.path.normpath(home), "-heapsize", "262144", "-surfcachesize", "16384",
+            "-condebug", "+idb_port", str(port),
+            # поверхностей и рёбер в кадре: у сцены их больше, чем у карт игры (r_main.c NUMSTACKSURFACES 1000)
+            "+r_maxsurfs", "65535", "+r_maxedges", "262144", "+sv_gravity", "0"]
+    if cfg.extra_args.strip():
+        args += cfg.extra_args.split()
+    args.append("+idb_pump")
+    return args, bindir, home
+
+
+def _prepare_quake_home(cfg, home):
+    import shutil
+    dst = os.path.join(home, "id1")
+    os.makedirs(os.path.join(dst, "maps"), exist_ok=True)
+    for src in quake_paks(cfg.game_root):
+        d = os.path.join(dst, os.path.basename(src).lower())
+        if os.path.isfile(d) and os.path.getsize(d) == os.path.getsize(src):
+            continue
+        if os.path.exists(d):
+            os.remove(d)
+        try:
+            os.link(src, d)
+        except OSError:
+            shutil.copy2(src, d)
+
+
 def _launch_host(cfg):
     cfg.run_port = _free_port(cfg.port)
     args, cwd, home = host_command(cfg, cfg.run_port)
-    os.makedirs(os.path.join(home, "base"), exist_ok=True)
+    if cfg.profile == "quake":
+        _prepare_quake_home(cfg, home)
+        cwd = home                                    # idb_error.txt пишется в рабочий каталог
+    else:
+        os.makedirs(os.path.join(home, "base"), exist_ok=True)
     log("запуск: %s" % subprocess.list2cmdline(args))
     return subprocess.Popen(args, cwd=cwd)
 
@@ -257,6 +321,18 @@ class Session:
             self.cli.request("console", line="reloadImages")            # уже загруженные картинки — заново
         self._cvars_sent.update(changed)
 
+    def load_map_now(self, name, timeout=300.0):
+        """Загрузить карту сразу, в потоке вызвавшего (Quake: карта сцены пересобрана). Ошибка — исключение."""
+        if not self.cli or self.state != self.READY:
+            raise client.IdbError("host not ready: %s", self.message or self.state)
+        with self._frame_lock:
+            self.loaded_map = None
+            t0 = time.time()
+            self.cli.request("stage", map=name, timeout=timeout)
+            self.loaded_map = name
+            log("карта %r загружена за %.1f с" % (name, time.time() - t0))
+        self.invalidate()
+
     # --- рабочий поток
 
     def _set(self, state, fmt="", *args):
@@ -280,7 +356,10 @@ class Session:
             if self.cfg.profile == "doom3":
                 self._apply_renderer(self.cfg.renderer)
             self._apply_cvars()
-            self._load_map(self.cfg.map)
+            if self.cfg.profile == "quake":
+                self.loaded_map = None            # карту сцены строит и загружает аддон (load_map_now)
+            else:
+                self._load_map(self.cfg.map)
             self._set(self.READY, "")
             self._loop()
         except Exception as e:      # noqa: BLE001 — показываем любую ошибку в UI
@@ -337,6 +416,8 @@ class Session:
             self._apply_cvars()
             if want is None or not consumed or self._still or rev == sent_rev:
                 continue
+            if self.cfg.profile == "quake" and self.loaded_map is None:
+                continue                          # карты ещё нет: кадр рисовать нечем
             with self._frame_lock:                   # кадр вьюпорта и кадр F12 не перебивают друг друга
                 if self._still:
                     continue

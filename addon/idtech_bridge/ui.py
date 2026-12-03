@@ -147,14 +147,45 @@ class IDB_PT_render(bpy.types.Panel):
         elif sess is not None and sess.info and s.renderer != "best" and \
                 s.renderer not in sess.info.get("renderers", [s.renderer]):
             col.label(text="The GPU has no extensions for this back end: the engine falls back", icon="INFO")
-        col.prop(s, "stage")
-        if s.stage == "MAP":
+        quake = s.profile == "quake"
+        if not quake:
+            col.prop(s, "stage")
+        if s.stage == "MAP" and not quake:
             row = col.row(align=True)
             row.prop(s, "map")
             row.operator("idb.pick_map", text="", icon="VIEWZOOM")
         col.prop(s, "units_per_meter")
-        col.prop(s, "time_source")
+        if quake:
+            self._draw_quake(lay, s)
+        else:
+            self._draw_doom(lay, s)
+        self._draw_frame(lay, context, s, sess)
 
+    @staticmethod
+    def _draw_quake(lay, s):
+        col = lay.column(heading="Lighting")
+        col.prop(s, "sun_scale")
+        col.prop(s, "quake_light_scale")
+        col.prop(s, "use_world_ambient")
+        sub = col.column()
+        sub.active = s.use_world_ambient
+        sub.prop(s, "world_ambient")
+        col = lay.column(heading="Map")
+        col.prop(s, "quake_tri_budget")
+        col.prop(s, "quake_density")
+        sync = engine.current_sync()
+        if sync is not None and getattr(sync, "stats", None):
+            st = sync.stats
+            col.label(text=i18n.tr("%d of %d triangles, %d faces, %d leafs, %d textures", st.get("triangles", 0),
+                                   st.get("source_triangles", 0), st.get("faces", 0), st.get("leafs", 0),
+                                   st.get("textures", 0)), translate=False)
+        if sync is not None and getattr(sync, "message", ""):
+            col.label(text=sync.message, icon="ERROR", translate=False)
+
+    @staticmethod
+    def _draw_doom(lay, s):
+        col = lay.column()
+        col.prop(s, "time_source")
         col = lay.column(heading="Lighting")
         col.prop(s, "sun_style")
         if s.sun_style == "DOOM":
@@ -181,9 +212,12 @@ class IDB_PT_render(bpy.types.Panel):
         col.prop(s, "r_skipAmbient")
         col.prop(s, "r_multiSamples")
 
+    @staticmethod
+    def _draw_frame(lay, context, s, sess):
         col = lay.column(heading="Frame")
         col.prop(s, "viewport_scale")
-        col.prop(s, "gamma")
+        if s.profile != "quake":
+            col.prop(s, "gamma")
         col.prop(s, "settle_final")
         vs = context.scene.view_settings
         if vs.view_transform != "Standard" or vs.look != "None" or vs.exposure != 0.0 or vs.gamma != 1.0:

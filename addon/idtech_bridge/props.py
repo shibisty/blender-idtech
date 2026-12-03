@@ -32,6 +32,8 @@ IMAGE_CVARS = set(MAX_TEXTURES_D3) | {"image_highQualityCompression"}
 class IDB_SceneSettings(bpy.types.PropertyGroup):
     def cvars(self):
         """Консольные переменные экспоната: имя -> строка (только те, что есть у движка)."""
+        if self.profile == "quake":
+            return {}                                           # графика Quake — в самой карте (quake_sync)
         c = {"r_skipSpecular": int(self.r_skipSpecular), "r_skipBump": int(self.r_skipBump),
              "r_skipAmbient": int(self.r_skipAmbient), "r_multiSamples": int(self.r_multiSamples)}
         if self.r_lightScale > 0.0:
@@ -48,7 +50,9 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
     profile: EnumProperty(
         name="Engine",
         items=[("doom3", "Doom 3 (idTech 4)", "Doom 3 GPL source release (2011), OpenGL back ends ARB, ARB2, NV10, NV20, R200"),
-               ("doom3-bfg", "Doom 3 BFG Edition", "Doom 3 BFG Edition GPL source release (2012), GLSL renderer")],
+               ("doom3-bfg", "Doom 3 BFG Edition", "Doom 3 BFG Edition GPL source release (2012), GLSL renderer"),
+               ("quake", "Quake", "WinQuake GPL source release (1999), software renderer; the scene becomes a BSP map "
+                                  "with baked lightmaps")],
         default="doom3", update=_on_change)
     renderer: EnumProperty(
         name="Renderer",
@@ -58,7 +62,8 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
                ("nv10", "NV10", "NVIDIA register combiners, GeForce 2/4 MX"),
                ("nv20", "NV20", "NVIDIA register combiners + vertex programs, GeForce 3/4 Ti"),
                ("r200", "R200", "ATI_fragment_shader, Radeon 8500/9000"),
-               ("glsl", "GLSL", "Doom 3 BFG: GLSL interaction shaders")],
+               ("glsl", "GLSL", "Doom 3 BFG: GLSL interaction shaders"),
+               ("software", "Software", "Quake: the 8-bit software renderer of WinQuake")],
         default="best", update=_on_change)
     stage: EnumProperty(
         name="Scene",
@@ -137,6 +142,20 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
         description=("Simplify objects (vertex clustering) so more of the scene fits the BFG budget. Off: objects stay "
                      "whole, the ones in view, large and near first; the rest is left out"),
         default=False, update=_on_change)
+    quake_tri_budget: IntProperty(
+        name="Triangles (Quake)",
+        description=("A Quake map of 1996 has thousands of faces, the engine allows at most 8192 BSP leafs: the scene "
+                     "is simplified (vertex clustering) to this many triangles; if the tree still does not fit, less"),
+        default=12000, min=500, max=60000, update=_on_change)
+    quake_density: FloatProperty(
+        name="Texels per unit (Quake)",
+        description="Texture resolution on the map: Quake textures have about 1 texel per unit (an inch)",
+        default=1.0, min=0.125, max=8.0, update=_on_change)
+    quake_light_scale: FloatProperty(
+        name="Light radius (Quake)",
+        description=("Multiplier of the light value of point/spot lights (light.exe: radius and brightness at once); "
+                     "1 = the radius of the Doom 3 exhibit (4 m per 100 W)"),
+        default=1.0, min=0.05, max=10.0, update=_on_change)
     settle_final: IntProperty(name="Frames (F12)", description="Frames rendered before the capture", default=2, min=1, max=60)
 
 
