@@ -21,6 +21,7 @@
 (в Blender — mathutils.bvhtree), здесь есть медленная запасная на numpy.
 """
 import math
+import os
 import random
 import struct
 
@@ -373,32 +374,7 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         raise BspError("no triangles")
     n = n / area2[:, None]
 
-    # текстуры: размер по плотности Quake
-    tex_rgb, tex_size = [], []
-    for mi, m in enumerate(materials):
-        sel = mats == mi
-        if m.rgb is not None and sel.any():
-            h0, w0 = m.rgb.shape[:2]
-            ws, hs = m.size0 or (w0, h0)
-            a, c = uvs[sel, 1] - uvs[sel, 0], uvs[sel, 2] - uvs[sel, 0]
-            uva = 0.5 * np.abs(a[:, 0] * c[:, 1] - a[:, 1] * c[:, 0])
-            wa = 0.5 * area2[sel]
-            good = (uva > 1e-12) & (wa > 1e-6)
-            if good.any():
-                dens = np.sqrt(uva[good] * ws * hs / wa[good])          # текселей исходной картинки на единицу
-                order = np.argsort(dens)
-                cum = np.cumsum(wa[good][order])
-                med = dens[order][np.searchsorted(cum, cum[-1] * 0.5)]
-                f = density / max(med, 1e-6)
-            else:
-                f = 1.0
-            w, h = _round16(ws * f), _round16(hs * f)
-            tex_rgb.append(_resize(m.rgb, w, h))
-            tex_size.append((w, h))
-        else:
-            c = np.clip(np.asarray(m.color[:3], dtype=np.float64) ** (1 / 2.2) * 255 + 0.5, 0, 255).astype(np.uint8)
-            tex_rgb.append(np.broadcast_to(c, (16, 16, 3)).copy())
-            tex_size.append(None)                                       # проекция по оси, 1 тексель на единицу
+    tex_rgb, tex_size = texture_sizes(uvs, mats, area2, materials, density)
 
     # texinfo для каждого треугольника
     texinfo, tex_index = [], {}
@@ -627,15 +603,7 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
     lumps[0] = ent.encode("latin-1") + b"\0"
     lumps[1] = b"".join(struct.pack("<4fi", *pn[i], pd[i], planes.types[i]) for i in range(len(pn)))
     # текстуры
-    names = _unique_names([m.name for m in materials])
-    mts = [miptex(names[i], tex_rgb[i], palette) for i in range(len(materials))]
-    head = struct.pack("<i", len(mts))
-    o = 4 + 4 * len(mts)
-    offs = []
-    for m in mts:
-        offs.append(o)
-        o += len(m)
-    lumps[2] = head + struct.pack("<%di" % len(mts), *offs) + b"".join(mts)
+    lumps[2] = texture_lump(materials, tex_rgb, palette)
     lumps[3] = verts32.astype("<f4").tobytes()
     lumps[4] = b""
     # узлы
@@ -695,8 +663,122 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
     b = Build()
     b.data = out.data()
     b.stats = {"triangles": int(len(tris)), "planes": len(pn), "nodes": len(nodes), "leafs": len(leafs),
-               "faces": len(faces), "vertices": len(verts), "texinfo": len(texinfo), "textures": len(mts),
+               "faces": len(faces), "vertices": len(verts), "texinfo": len(texinfo), "textures": len(materials),
                "lightmap_kb": len(light_bytes) >> 10, "seconds": round(_now() - t0, 2)}
+    return b
+
+
+def texture_sizes(uvs, mats, area2, materials, density):
+    """Картинки материалов в размере по плотности Quake: ([rgb (h, w, 3)], [(w, h) или None — проекция по оси])."""
+    tex_rgb, tex_size = [], []
+    for mi, m in enumerate(materials):
+        sel = mats == mi
+        if m.rgb is not None and sel.any():
+            h0, w0 = m.rgb.shape[:2]
+            ws, hs = m.size0 or (w0, h0)
+            a, c = uvs[sel, 1] - uvs[sel, 0], uvs[sel, 2] - uvs[sel, 0]
+            uva = 0.5 * np.abs(a[:, 0] * c[:, 1] - a[:, 1] * c[:, 0])
+            wa = 0.5 * area2[sel]
+            good = (uva > 1e-12) & (wa > 1e-6)
+            if good.any():
+                dens = np.sqrt(uva[good] * ws * hs / wa[good])          # текселей исходной картинки на единицу
+                order = np.argsort(dens)
+                cum = np.cumsum(wa[good][order])
+                med = dens[order][np.searchsorted(cum, cum[-1] * 0.5)]
+                f = density / max(med, 1e-6)
+            else:
+                f = 1.0
+            w, h = _round16(ws * f), _round16(hs * f)
+            tex_rgb.append(_resize(m.rgb, w, h))
+            tex_size.append((w, h))
+        else:
+            c = np.clip(np.asarray(m.color[:3], dtype=np.float64) ** (1 / 2.2) * 255 + 0.5, 0, 255).astype(np.uint8)
+            tex_rgb.append(np.broadcast_to(c, (16, 16, 3)).copy())
+            tex_size.append(None)                                       # проекция по оси, 1/density текселя
+    return tex_rgb, tex_size
+
+
+def texture_lump(materials, tex_rgb, palette):
+    """Лумп текстур (dmiptexlump_t + miptex в палитре)."""
+    names = _unique_names([m.name for m in materials])
+    mts = [miptex(names[i], tex_rgb[i], palette) for i in range(len(materials))]
+    head = struct.pack("<i", len(mts))
+    o = 4 + 4 * len(mts)
+    offs = []
+    for m in mts:
+        offs.append(o)
+        o += len(m)
+    return head + struct.pack("<%di" % len(mts), *offs) + b"".join(mts)
+
+
+def build_native(exe, workdir, tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided=None,
+                 density=1.0, player_start=None, log=None):
+    """Карта BSP2 утилитой idb_qbsp (hosts/quake/tools): те же шаги, что build, на C и всех ядрах — для сцен
+    в миллионы треугольников. Текстуры (палитра) готовит этот модуль. Возвращает Build."""
+    import subprocess
+    import json
+    say = log or (lambda m: None)
+    t0 = _now()
+    tris = np.ascontiguousarray(tris, dtype=np.float32).reshape(-1, 3, 3)
+    uvs = np.ascontiguousarray(uvs, dtype=np.float32).reshape(-1, 3, 2)
+    mats = np.ascontiguousarray(mats, dtype=np.int32).reshape(-1)
+    two = np.zeros(len(tris), np.uint8) if two_sided is None else np.asarray(two_sided, np.uint8).reshape(-1)
+    palette = np.asarray(palette, dtype=np.uint8).reshape(256, 3)
+    n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]).astype(np.float64)
+    area2 = np.linalg.norm(n, axis=1)
+    tex_rgb, tex_size = texture_sizes(uvs.astype(np.float64), mats, area2, materials, density)
+    lump = texture_lump(materials, tex_rgb, palette)
+    if player_start is None:
+        lo, hi = tris.reshape(-1, 3).min(0), tris.reshape(-1, 3).max(0)
+        player_start = ((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, hi[2] + 64)
+    os.makedirs(workdir, exist_ok=True)
+    src = os.path.join(workdir, "idb_scene.idbq")
+    dst = os.path.join(workdir, "idb_scene.bsp.tmp")
+    with open(src, "wb") as f:
+        f.write(b"IDBQ" + struct.pack("<iiii", 1, len(tris), len(materials), len(lights)))
+        f.write(struct.pack("<ff3fi", float(density), float(ambient), *[float(x) for x in player_start], 1))
+        for sz in tex_size:
+            f.write(struct.pack("<ii", *(sz or (0, 0))))
+        f.write(tris.tobytes())
+        f.write(uvs.tobytes())
+        f.write(mats.tobytes())
+        f.write(two.tobytes())
+        f.write(b"\0" * ((4 - len(tris) % 4) % 4))
+        for L in lights:
+            kind = {"point": 0, "spot": 1, "sun": 2}[L.kind]
+            o = L.origin or (0, 0, 0)
+            d = L.direction or (0, 0, 0)
+            f.write(struct.pack("<i3ff3fffi", kind, *[float(x) for x in o], float(L.light or 0),
+                                *[float(x) for x in d], float(L.cone or 0), float(L.value or 0), 1 if L.shadows else 0))
+        f.write(struct.pack("<i", len(lump)))
+        f.write(lump)
+    say("quake: idb_qbsp %d треугольников, вход %.0f МБ (%.1f с)" % (len(tris), os.path.getsize(src) / 2 ** 20,
+                                                                     _now() - t0))
+    flags = 0x08000000 if os.name == "nt" else 0                       # CREATE_NO_WINDOW
+    p = subprocess.Popen([exe, src, dst], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=flags)
+    stats, err = {}, ""
+    for raw in p.stdout:
+        line = raw.decode("utf-8", "replace").strip()
+        if line.startswith("stats "):
+            stats = json.loads(line[6:])
+        elif line.startswith("error "):
+            err = line[6:]
+        if line:
+            say("quake: idb_qbsp: " + line)
+    p.wait()
+    if p.returncode != 0 or err:
+        raise BspError("idb_qbsp: %s (code %s)" % (err or "failed", p.returncode))
+    with open(dst, "rb") as f:
+        data = f.read()
+    try:
+        os.remove(dst)
+    except OSError:
+        pass
+    b = Build()
+    b.data = data
+    stats["textures"] = len(materials)
+    stats["seconds"] = round(_now() - t0, 1)
+    b.stats = stats
     return b
 
 

@@ -126,6 +126,45 @@ class QuakeBspTest(unittest.TestCase):
             self.assertIsNone(q.read_pak(p, "nope"))
 
 
+def _native_tool():
+    """idb_qbsp: из IDB_QBSP или собранный cc из hosts/quake/tools (нет компилятора — тест пропускается)."""
+    import shutil
+    import subprocess
+    exe = os.environ.get("IDB_QBSP", "")
+    if exe and os.path.isfile(exe):
+        return exe
+    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
+    src = os.path.join(os.path.dirname(__file__), "..", "..", "hosts", "quake", "tools", "idb_qbsp.c")
+    if not cc or not os.path.isfile(src) or os.name == "nt":
+        return ""
+    exe = os.path.join(tempfile.gettempdir(), "idb_qbsp_test")
+    r = subprocess.run([cc, "-O2", "-o", exe, src, "-lm", "-lpthread"], capture_output=True)
+    return exe if r.returncode == 0 else ""
+
+
+class QuakeNativeTest(unittest.TestCase):
+    def test_native_matches_limits_and_loads(self):
+        exe = _native_tool()
+        if not exe:
+            self.skipTest("no idb_qbsp and no C compiler")
+        room = box((-512, -512, 0), (512, 512, 300), True)
+        pillar = box((-40, -40, 0), (40, 40, 200), False)
+        tris = np.concatenate([room, pillar])
+        uv = tris[:, :, :2] / 128.0
+        mats = np.array([0] * len(room) + [1] * len(pillar))
+        tex = np.full((64, 64, 3), 180, np.uint8)
+        m = [q.Material("wall", rgb=tex, size0=(64, 64)), q.Material("pillar", color=(0.8, 0.2, 0.1))]
+        with tempfile.TemporaryDirectory() as d:
+            b = q.build_native(exe, d, tris, uv, mats, m, palette(),
+                               lights=[q.Light("point", origin=(-300, -300, 200), light=600),
+                                       q.Light("sun", direction=(0.3, 0.2, -1), value=100)], ambient=8)
+        st = q.check(b.data, q.Limits(bsp2=True))
+        self.assertEqual(st["textures"], 2)
+        self.assertGreaterEqual(st["faces"], len(tris))
+        lo, ln = struct.unpack_from("<ii", b.data, 4 + 8 * 8)
+        self.assertGreater(np.frombuffer(b.data, np.uint8, ln, lo).max(), 100)
+
+
 class QuakeHostCommandTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

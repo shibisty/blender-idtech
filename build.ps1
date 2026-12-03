@@ -326,11 +326,20 @@ if ($BuildQ1) {
     $exe = Join-Path $Out 'quake_idb.exe'
     if (-not (Test-Path $exe)) { Fail "после сборки нет $exe" }
     Ok 'quake_idb.exe'
+    # сборщик карты всей сцены (BSP2 и свет на всех ядрах): аддон вызывает его для хоста x64
+    $log2 = Join-Path $Out 'build_idb_qbsp.log'
+    if ((Run $msbuild (@((Join-Path $HostQ 'tools\idb_qbsp.vcxproj'), "/t:$target", "/p:IdbOut=$Out") + $commonQ + @("/flp:LogFile=$log2;Verbosity=normal"))) -ne 0) {
+        Fail "сборка idb_qbsp не удалась. Пришли $log2"
+    }
+    $qbsp = Join-Path $Out 'idb_qbsp.exe'
+    if (-not (Test-Path $qbsp)) { Fail "после сборки нет $qbsp" }
+    Ok 'idb_qbsp.exe'
 
     Step 'Quake: runtime'
     $bin = Join-Path $Runtime 'bin'
     New-Item -ItemType Directory -Force $bin, (Join-Path $Runtime 'home\id1\maps') | Out-Null
     Copy-Item $exe $bin -Force
+    Copy-Item $qbsp $bin -Force
     $pdb = Join-Path $Out 'quake_idb.pdb'
     if (Test-Path $pdb) { Copy-Item $pdb $bin -Force }
     # каталог игры: id1\pak0.pak (палитра, gfx.wad; хватит shareware — карту сцены мост грузит сам)

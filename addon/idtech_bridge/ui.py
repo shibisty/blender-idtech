@@ -184,7 +184,10 @@ class IDB_PT_render(bpy.types.Panel):
                                    st.get("source_triangles", 0), st.get("faces", 0), st.get("leafs", 0),
                                    st.get("textures", 0)), translate=False)
         if sync is not None and getattr(sync, "message", ""):
-            col.label(text=sync.message, icon="ERROR", translate=False)
+            info = sync.message.startswith("the map is rebuilt")
+            col.label(text=i18n.tr("the map is rebuilt on F12 (whole scene)") if info else sync.message,
+                      icon="INFO" if info else "ERROR",
+                      translate=False)
 
     @staticmethod
     def _draw_doom(lay, s):

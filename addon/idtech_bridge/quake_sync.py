@@ -37,7 +37,7 @@ def read_palette(game):
 
 
 class QuakeSync:
-    def __init__(self, home, game, units=coords.UNITS_PER_METER):
+    def __init__(self, home, game, units=coords.UNITS_PER_METER, tool=""):
         self.home = home
         self.game = game
         self.units = float(units)
@@ -60,6 +60,7 @@ class QuakeSync:
         self._img_cache = {}
         self._env_mean = {}
         self.big = False                # хост с правкой 0002 (hello: max_leafs > 8192) — карты больше
+        self.tool = tool                # idb_qbsp.exe рядом с хостом x64: карта всей сцены на C
         self.bsp2 = False               # хост x64 с правкой 0003 (hello: bsp2, bits 64) — карта любого размера
         self.bounce = 0.25
 
@@ -347,6 +348,8 @@ class QuakeSync:
             if not objs:
                 raise quake_bsp.BspError("the scene has no geometry")
             total = sum(len(o[2]) for o in objs)
+            if self.bsp2 and self.tool and os.path.isfile(self.tool):
+                return self._build_native(objs, mats, lights, ambient, cam, hsh, total, t0, log)
             # листьев BSP ~3 на плоскость, а движок держит 8192 (буфер видимости): бюджет — плоскости
             lim = quake_bsp.Limits(self.big, self.bsp2)
             plane_budget = int(lim.leafs * 0.85 / quake_bsp.LEAFS_PER_PLANE)
@@ -398,6 +401,29 @@ class QuakeSync:
             self.budget_cut = (0, 0, 1 if len(tris) < total else 0)
             log("quake: карта %s: %s, %.1f с" % (path, self.stats, time.perf_counter() - t0))
             return True
+
+    def _build_native(self, objs, mats, lights, ambient, cam, hsh, total, t0, log):
+        """Вся сцена, без отбора: хост x64 с правкой 0003 (BSP2) и idb_qbsp на C."""
+        tris = np.concatenate([o[0] for o in objs])
+        uvs = np.concatenate([o[1] for o in objs])
+        tm = np.concatenate([o[2] for o in objs])
+        two = np.concatenate([o[3] for o in objs])
+        if len(tris) > self.tri_budget:
+            log("quake: вся сцена — %d треугольников (предел «Triangles» %d не действует для BSP2)" % (
+                len(tris), self.tri_budget))
+        b = quake_bsp.build_native(self.tool, self.home, tris, uvs, tm, mats, self.palette, lights=lights,
+                                   ambient=ambient, two_sided=two, density=self.density, player_start=cam, log=log)
+        path = self.map_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(b.data)
+        os.replace(tmp, path)
+        self.last_hash = hsh
+        self.stats = dict(b.stats, source_triangles=total)
+        self.budget_cut = (0, 0, 0)
+        log("quake: карта %s: %s, %.1f с" % (path, self.stats, time.perf_counter() - t0))
+        return True
 
 
 def _bvh_tracer(objs):

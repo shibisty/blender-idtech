@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.5.0"
+ADDON_VERSION = "0.6.0"
 
 _session = None
 _texture = None
@@ -90,7 +90,8 @@ def session_for(cfg, start=True):
         log("аддон %s: запуск %s (%s), рендер %s, карта %r, игра %s" % (
             ADDON_VERSION, cfg.exe, cfg.profile, cfg.renderer, cfg.map, cfg.game_root))
         if cfg.profile == "quake":
-            _sync = quake_sync.QuakeSync(cfg.home, cfg.game_root)
+            _sync = quake_sync.QuakeSync(cfg.home, cfg.game_root,
+                                         tool=os.path.join(os.path.dirname(cfg.exe), "idb_qbsp.exe") if cfg.exe else "")
         else:
             _sync = scene_sync.SceneSync(cfg.home)
         if cfg.profile == "doom3-bfg":
@@ -230,6 +231,10 @@ def sync_scene(depsgraph, force=False):
         _dirty_full = _dirty_other = False
         _dirty_geom.clear()
         try:
+            if _sync.bsp2 and not force and _sync.last_hash is not None and sess.loaded_map is not None:
+                # вся сцена (x64, BSP2): карта собирается минуты — во вьюпорте остаётся прежняя, новая — по F12
+                _sync.message = "the map is rebuilt on F12 (whole scene)"
+                return False
             changed = _sync.build(depsgraph, log=log)
             _sync.message = ""
         except Exception as e:    # noqa: BLE001

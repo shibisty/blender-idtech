@@ -206,6 +206,8 @@ T = {
         "%d из %d треугольников, %d граней, %d листьев, %d текстур",
         "%d з %d трикутників, %d граней, %d листків, %d текстур"),
     "Quake (WinQuake, software)": ("Quake (WinQuake, программный)", "Quake (WinQuake, програмний)"),
+    "the map is rebuilt on F12 (whole scene)": ("карта пересобирается по F12 (вся сцена)",
+                                                "карта перебудовується за F12 (уся сцена)"),
     "Quake host": ("Хост Quake", "Хост Quake"),
     "quake_idb.exe in runtime/quake/bin made by build.bat. Empty: next to the Doom 3 host": (
         "quake_idb.exe в runtime/quake/bin из build.bat. Пусто: рядом с хостом Doom 3",
