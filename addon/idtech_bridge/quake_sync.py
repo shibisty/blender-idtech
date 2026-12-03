@@ -280,7 +280,6 @@ class QuakeSync:
                 raise quake_bsp.BspError("the scene has no geometry")
             total = sum(len(o[2]) for o in objs)
             target = self.tri_budget
-            tracer = _bvh_tracer(objs)
             last = None
             for attempt in range(5):
                 simple = self._simplify(objs, target)
@@ -288,6 +287,9 @@ class QuakeSync:
                 uvs = np.concatenate([o[1] for o in simple])
                 tm = np.concatenate([o[2] for o in simple])
                 two = np.concatenate([o[3] for o in simple])
+                # тени — по той же (упрощённой) геометрии, что в карте: по исходной точки отсчёта упрощённых
+                # граней оказываются под исходными поверхностями и всё темнеет (03.12)
+                tracer = _bvh_tracer(simple)
                 try:
                     b = quake_bsp.build(tris, uvs, tm, mats, self.palette, lights=lights, ambient=ambient,
                                         two_sided=two, density=self.density, tracer=tracer, player_start=cam,

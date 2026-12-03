@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.3.2"
+ADDON_VERSION = "0.3.3"
 
 _session = None
 _texture = None
@@ -375,6 +375,12 @@ class IDB_RenderEngine(bpy.types.RenderEngine):
             self.report({"ERROR"}, i18n.tr("idTech: %s", i18n.err(e)))
             return
         px = np.frombuffer(data, np.float32)
+        if (fw, fh) != (w, h) and cfg.profile == "quake":
+            # программный рендер Quake — до 1280x1024 (MAXWIDTH/MAXHEIGHT): увеличить пикселями, как в игре
+            ys = (np.arange(h) * fh // h).clip(0, fh - 1)
+            xs = (np.arange(w) * fw // w).clip(0, fw - 1)
+            px = px.reshape(fh, fw, 4)[ys][:, xs].reshape(-1)
+            fw, fh = w, h
         if (fw, fh) != (w, h):
             self.report({"WARNING"}, i18n.tr("idTech: the engine returned a %dx%d frame instead of %dx%d", fw, fh, w, h))
         result = self.begin_result(0, 0, fw, fh)

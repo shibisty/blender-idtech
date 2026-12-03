@@ -98,6 +98,7 @@ int idbq_render (int *w, int *h, const float origin[3], const float angles[3], f
 {
 	int		W = *w, H = *h, x, y;
 	float	viewsize;
+	byte	*stack_start;
 	vrect_t	vr;
 	byte	*pal = host_basepal;
 
@@ -134,8 +135,10 @@ int idbq_render (int *w, int *h, const float origin[3], const float angles[3], f
 		memset (vid.buffer + y * vid.rowbytes, 0, W);
 	/* R_RenderView checks that it runs within 10000 bytes of the stack depth of R_Init (as from Host_Frame);
 	   the bridge calls it from a console command, deeper: the check gets this depth */
+	stack_start = r_stack_start;
 	r_stack_start = (byte *)&viewsize;
 	R_RenderView ();
+	r_stack_start = stack_start;		/* the engine's own view (SCR_UpdateScreen) checks against its depth again */
 	scr_viewsize.value = viewsize;
 
 	for (y = 0; y < H; y++)

@@ -325,7 +325,7 @@ def _round16(x):
 
 
 def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided=None, density=1.0,
-          tracer=None, player_start=None, plane_q=(1e-3, 0.05), log=None):
+          tracer=None, player_start=None, plane_q=(0.02, 1.0), log=None):
     """tris (N, 3, 3) — треугольники в единицах Quake (обход Blender: против часовой с лицевой стороны),
     uvs (N, 3, 2), mats (N,) — номер материала, materials — [Material], palette (256, 3) uint8,
     lights — [Light], ambient — добавка 0..255 ко всем граням, two_sided (N,) bool — грань видна с обеих сторон,
@@ -408,6 +408,12 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         ti = add_texinfo(vecs[0], vecs[1], vecs[2], vecs[3], mi, size)
         d = float(nn @ p[0])
         pid, side = planes.find(nn, d)
+        # вершины — на найденную (общую с соседями) плоскость: близкие плоскости сливаются (plane_q), иначе узлов
+        # и листьев столько же, сколько треугольников на кривых поверхностях
+        pn_, pd_ = planes.normals[pid], planes.dists[pid]
+        if side:
+            pn_, pd_ = -pn_, -pd_
+        p = p - np.outer(p @ pn_ - pd_, pn_)
         q = p[::-1].copy()                          # обход Quake — по часовой с лицевой стороны
         polys.append(Poly(q, pid, side, ti))
         if two[i]:
