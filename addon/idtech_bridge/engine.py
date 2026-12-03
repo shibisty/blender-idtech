@@ -13,7 +13,7 @@ from . import session as session_mod
 from .session import HostConfig, Session
 
 ENGINE_ID = "IDTECH_BRIDGE"
-ADDON_VERSION = "0.2.16"
+ADDON_VERSION = "0.2.17"
 
 _session = None
 _texture = None
@@ -116,6 +116,13 @@ def current_session():
 _dirty_full = True
 _dirty_geom = set()
 _dirty_other = True
+
+
+def mark_full_resync():
+    """Следующая отправка — вся сцена заново (после отладочных наборов объектов)."""
+    global _dirty_full, _sync_dirty
+    _dirty_full = True
+    _sync_dirty = True
 
 
 def mark_updates(depsgraph):

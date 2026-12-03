@@ -20,7 +20,7 @@ from helpers import addon_module  # noqa: E402
 i18n = addon_module("i18n")
 
 PLACEHOLDER = re.compile(r"%[-+ #0]*\d*(?:\.\d+)?[sdfi]")
-UI_FILES = ("ui.py", "props.py", "prefs.py", "engine.py", "session.py", "client.py", "scene_sync.py")
+UI_FILES = ("ui.py", "props.py", "prefs.py", "engine.py", "session.py", "client.py", "scene_sync.py", "debug.py")
 UI_KEYWORDS = {"name", "description", "text", "heading"}
 UI_ASSIGN = {"bl_label", "bl_description"}
 UI_CALLS = {"tr", "IdbError", "_set"}

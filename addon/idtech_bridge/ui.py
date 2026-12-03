@@ -3,7 +3,7 @@ import math
 
 import bpy
 
-from . import engine, i18n, props
+from . import debug, engine, i18n, props
 from .session import RENDERERS, Session
 
 EYE_HEIGHT = 68.0       # pm_normalviewheight Doom 3, единиц над полом
@@ -208,10 +208,12 @@ class IDB_PT_render(bpy.types.Panel):
             row = box.row(align=True)
             row.operator("idb.restart", icon="FILE_REFRESH")
             row.operator("idb.stop", icon="CANCEL")
+            if s.profile == "doom3-bfg":
+                box.operator("idb.bfg_bisect", icon="VIEWZOOM")
 
 
 classes = (IDB_OT_start, IDB_OT_stop, IDB_OT_restart, IDB_OT_color_standard, IDB_OT_camera_to_start, IDB_OT_pick_map,
-           IDB_PT_render)
+           debug.IDB_OT_bfg_bisect, IDB_PT_render)
 
 
 def register():

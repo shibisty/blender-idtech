@@ -123,6 +123,15 @@ T = {
         "Параллельные лампы (ключ parallel движка) и ambient без спада",
         "Паралельні лампи (ключ parallel рушія) і ambient без спаду"),
     "Cloud pattern": ("Облака", "Хмари"),
+    "Find the object that darkens the frame": ("Найти объект, который затемняет кадр", "Знайти об'єкт, що затемнює кадр"),
+    ("Debug: renders small frames with different sets of scene objects and finds by halving the one whose presence "
+     "makes the frame dark (see idb_addon.log)"): (
+        "Отладка: рендерит маленькие кадры с разными наборами объектов и делением пополам находит тот, из-за которого "
+        "кадр темнеет (см. idb_addon.log)",
+        "Налагодження: рендерить маленькі кадри з різними наборами об'єктів і поділом навпіл знаходить той, через який "
+        "кадр темніє (див. idb_addon.log)"),
+    "Good budget": ("Хороший бюджет", "Добрий бюджет"),
+    "Bad budget": ("Плохой бюджет", "Поганий бюджет"),
     "Simplify to fit": ("Упрощать под бюджет", "Спрощувати під бюджет"),
     ("Simplify objects (vertex clustering) so more of the scene fits the BFG budget. Off: objects stay whole, the "
      "ones in view, large and near first; the rest is left out"): (

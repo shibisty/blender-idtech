@@ -89,6 +89,8 @@ class SceneSync:
         # сильнее; LOD, как у игр того времени.
         self.vert_budget = 0
         self.lod = False                # упрощать объекты под бюджет; иначе — целиком, по важности, остальное выпадает
+        self.only = None                # отладка (debug.py): отправлять только объекты с этими именами
+        self.sent_name_list = []
         self.budget_scale = 1.0         # BFG: доля бюджета после подгонки по status хоста (сколько насчитал движок)
         self.sent_verts = 0             # вершин в сцене хоста по счёту аддона
         self.view = None                # (матрица мир -> clip 4x4, позиция камеры) — для порядка объектов
@@ -299,6 +301,8 @@ class SceneSync:
                 continue
             if ob.type not in ("MESH", "CURVE", "SURFACE", "META", "FONT"):
                 continue
+            if self.only is not None and ob.name not in self.only:
+                continue
             geom.append((_oid(key), ob, inst.matrix_world.copy()))
         kept, pend = 0, []
         for oid, ob, mw, weight in self._budget_order(geom):
@@ -389,6 +393,7 @@ class SceneSync:
                 "%s %d->%d" % (nm, k, v) for k, v, nm in sorted(shrunk, reverse=True)[:8]))
         self.budget_cut = (cut, cut_v, simplified)
         self.sent_verts = used
+        self.sent_name_list = [line.split("\t", 3)[3] for line in sent_names]
         if dirty is None and self.home:
             # порядок объектов в сцене хоста (накопленные вершины, вершины, вес, имя) — для поиска виновника по бюджету
             try:
