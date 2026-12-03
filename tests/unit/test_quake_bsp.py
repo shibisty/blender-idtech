@@ -106,6 +106,13 @@ class QuakeBspTest(unittest.TestCase):
                     palette())
         q.check(b.data)
 
+    def test_texture_coords_stay_in_engine_range(self):
+        # плотная развёртка далеко от начала координат: s, t грани за -99999 (начальное maxs CalcSurfaceExtents)
+        t = np.array([[(20000, 20000, 0), (20010, 20000, 0), (20010, 20010, 0)]], float)
+        uv = t[:, :, :2] * 0.5
+        tex = np.full((64, 64, 3), 128, np.uint8)
+        q.check(q.build(t, uv, [0], [q.Material("t", rgb=tex, size0=(64, 64))], palette(), density=64.0).data)
+
     def test_quantize_skips_fullbrights(self):
         pal = palette()
         idx = q.quantize(np.array([[[255, 255, 255]]], np.uint8), pal)

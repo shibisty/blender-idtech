@@ -380,10 +380,13 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
     # texinfo для каждого треугольника
     texinfo, tex_index = [], {}
 
-    def add_texinfo(S, T, s0, t0, miptex_i, size):
+    def add_texinfo(S, T, s0, t0, miptex_i, size, center):
         if size is not None:
-            s0 %= size[0]
-            t0 %= size[1]
+            # CalcSurfaceExtents начинает с mins 999999, maxs -99999: координаты текстуры грани должны лежать между
+            # ними (иначе «Bad surface extents», 03.12: плотная развёртка вдали от начала координат). Сдвиг на целые
+            # повторы текстуры — к нулю у центра треугольника; картинка на грани та же.
+            s0 -= math.floor((S @ center + s0) / size[0]) * size[0]
+            t0 -= math.floor((T @ center + t0) / size[1]) * size[1]
         key = (miptex_i,) + tuple(np.round(np.concatenate([S, T]) * 1e4).astype(int)) + (
             int(round(s0 * 100)), int(round(t0 * 100)))
         k = tex_index.get(key)
@@ -407,7 +410,7 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         if vecs is None:
             S, T = axial_vecs(nn, 1.0 / density if size is None else 1.0)
             vecs = (S, T, 0.0, 0.0)
-        ti = add_texinfo(vecs[0], vecs[1], vecs[2], vecs[3], mi, size)
+        ti = add_texinfo(vecs[0], vecs[1], vecs[2], vecs[3], mi, size, p.mean(0))
         d = float(nn @ p[0])
         pid, side = planes.find(nn, d)
         # вершины — на найденную (общую с соседями) плоскость: близкие плоскости сливаются (plane_q), иначе узлов
@@ -723,7 +726,7 @@ def _extents(v, ti):
     vecs = np.array([[*ti[0], ti[2]], [*ti[1], ti[3]]], dtype=np.float32)
     v32 = np.asarray(v, dtype=np.float32)
     val = v32[:, 0:1] * vecs[None, :, 0] + v32[:, 1:2] * vecs[None, :, 1] + v32[:, 2:3] * vecs[None, :, 2] + vecs[None, :, 3]
-    mn, mx = val.min(0), val.max(0)
+    mn, mx = np.minimum(val.min(0), 999999), np.maximum(val.max(0), -99999)     # начальные значения model.c
     bmin = np.floor(mn / 16.0)
     bmax = np.ceil(mx / 16.0)
     return (bmin * 16).astype(int), ((bmax - bmin) * 16).astype(int)
@@ -939,8 +942,9 @@ def check(data):
         t = tinfo[tex]
         vecs = np.array([t[0:4], t[4:8]], dtype=np.float32)
         val = v @ vecs[:, :3].T + vecs[:, 3]
-        bmin = np.floor(val.min(0) / 16)
-        bmax = np.ceil(val.max(0) / 16)
+        # как CalcSurfaceExtents: начальные mins 999999, maxs -99999
+        bmin = np.floor(np.minimum(val.min(0), 999999) / 16)
+        bmax = np.ceil(np.maximum(val.max(0), -99999) / 16)
         ext = (bmax - bmin) * 16
         if (ext > 256).any():
             raise BspError("Bad surface extents (face %d: %s)" % (i, ext))
