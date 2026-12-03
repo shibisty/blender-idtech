@@ -22,6 +22,9 @@ from .scene_sync import _energy, _input, _mean_rgb, _socket_image
 from .session import QUAKE_MAP, quake_paks
 
 DEFAULT_COLOR = (0.8, 0.8, 0.8)
+# 128 в карте освещения — текстура как есть, 255 — вдвое ярче (colormap). Свет Doom 3 по умолчанию тоже удвоен
+# (r_lightScale 2): солнце силой 3 x 0.333 даёт 256 — как у экспоната Doom 3 (03.12: со 128 улица была тёмной)
+LIGHT_SCALE = 2.0
 
 
 def read_palette(game):
@@ -112,7 +115,7 @@ class QuakeSync:
                         d = (mw.to_3x3() @ mathutils.Vector((0, 0, -1))).normalized()
                         k = _energy(L) * self.sun_scale
                         lum = 0.2126 * L.color[0] + 0.7152 * L.color[1] + 0.0722 * L.color[2]
-                        sun = quake_bsp.Light("sun", direction=tuple(d), value=min(255.0, 128.0 * k * lum),
+                        sun = quake_bsp.Light("sun", direction=tuple(d), value=min(255.0, 128.0 * LIGHT_SCALE * k * lum),
                                               shadows=bool(L.use_shadow))
                     continue
                 if L.type not in ("POINT", "SPOT", "AREA"):
@@ -220,7 +223,7 @@ class QuakeSync:
                 if si is not None:
                     s = float(si.default_value)
         lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-        return min(255.0, 128.0 * lum * s * self.world_ambient)
+        return min(255.0, 128.0 * LIGHT_SCALE * lum * s * self.world_ambient)
 
     # --- сборка -----------------------------------------------------------------------------------------
 
@@ -347,7 +350,7 @@ class QuakeSync:
             lim = quake_bsp.Limits(self.big)
             plane_budget = int(lim.leafs * 0.85 / quake_bsp.LEAFS_PER_PLANE)
             tri_cap = self.tri_budget
-            face_budget = lim.faces * 0.5                  # дерево режет грани плоскостями: запас вдвое
+            face_budget = lim.faces * 0.8                  # оценка уже с разрезами; лишнее — повтор с меньшим
             info = [self._plane_keys(o[0]) for o in objs]
             last = None
             for attempt in range(6):
