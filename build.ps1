@@ -338,8 +338,13 @@ if ($BuildQ1) {
     Step 'Quake: runtime'
     $bin = Join-Path $Runtime 'bin'
     New-Item -ItemType Directory -Force $bin, (Join-Path $Runtime 'home\id1\maps') | Out-Null
-    Copy-Item $exe $bin -Force
-    Copy-Item $qbsp $bin -Force
+    try {
+        Copy-Item $exe $bin -Force -ErrorAction Stop
+        Copy-Item $qbsp $bin -Force -ErrorAction Stop
+    } catch {
+        Fail ("хост Quake ещё запущен (runtime\quake\bin\quake_idb.exe занят): нажми Stop в панели idTech " +
+              "(Render > idTech) или закрой Blender и запусти сборку снова")
+    }
     $pdb = Join-Path $Out 'quake_idb.pdb'
     if (Test-Path $pdb) { Copy-Item $pdb $bin -Force }
     # каталог игры: id1\pak0.pak (палитра, gfx.wad; хватит shareware — карту сцены мост грузит сам)
