@@ -6,3 +6,31 @@
 	path = museum/doom3-bfg
 	url = https://github.com/id-Software/DOOM-3-BFG
 	shallow = true
+[submodule "museum/quake"]
+	path = museum/quake
+	url = https://github.com/id-Software/Quake
+	shallow = true
+[submodule "museum/quake-tools"]
+	path = museum/quake-tools
+	url = https://github.com/id-Software/Quake-Tools
+	shallow = true
+[submodule "museum/quake2"]
+	path = museum/quake2
+	url = https://github.com/id-Software/Quake-2
+	shallow = true
+[submodule "museum/quake2-tools"]
+	path = museum/quake2-tools
+	url = https://github.com/id-Software/Quake-2-Tools
+	shallow = true
+[submodule "museum/quake3"]
+	path = museum/quake3
+	url = https://github.com/id-Software/Quake-III-Arena
+	shallow = true
+[submodule "museum/rtcw"]
+	path = museum/rtcw
+	url = https://github.com/id-Software/RTCW-SP
+	shallow = true
+[submodule "museum/et"]
+	path = museum/et
+	url = https://github.com/id-Software/Enemy-Territory
+	shallow = true
