@@ -80,6 +80,10 @@ class Q3BspTest(unittest.TestCase):
         self.assertGreater(pages.max(), 40)
         verts = np.frombuffer(b.data, q.VERT, lump[10][1] // 44, lump[10][0])
         self.assertGreater(verts["color"][:, :3].max(), 0)
+        # суп — LIGHTMAP_BY_VERTEX: ET берёт номер лайтмапы из карты, при -1 меш освещается сеткой света (её нет)
+        surf = [struct.unpack_from("<12i", b.data, lump[13][0] + 104 * i) for i in range(lump[13][1] // 104)]
+        self.assertTrue(all(sf[7] == -3 for sf in surf if sf[2] == 3))
+        self.assertTrue(all(sf[7] >= 0 for sf in surf if sf[2] == 1))
 
     def test_clockwise(self):
         """Лицевая сторона у Quake III — по часовой (GL_FRONT отсекается при CT_FRONT_SIDED): пол комнаты смотрит вверх,

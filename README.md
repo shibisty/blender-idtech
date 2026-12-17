@@ -19,7 +19,7 @@ supports, Quake to BFG: [doc/support.md](doc/support.md) (Russian). Example fram
 | Quake 2 (`Quake-2` @ `372afde`, 3.21) | `ref_gl.dll`, coloured lightmaps | `hosts/quake2` (name substitution in `sys_win.c`, `vid_dll.c`) | works |
 | Quake III Arena (`Quake-III-Arena` @ `dbe4ddb`, 1.32) | OpenGL, lightmaps, shaders | `hosts/quake3` (name substitution in `win_main.c`, `win_glimp.c`) | works |
 | Return to Castle Wolfenstein, single player (`RTCW-SP` @ `70951bc`) | OpenGL (idTech 3) | `hosts/rtcw` | works |
-| Wolfenstein: Enemy Territory (`Enemy-Territory` @ `40342a9`, 2.60b) | OpenGL (idTech 3) | `hosts/et` | builds; F12 not checked: no game data installed |
+| Wolfenstein: Enemy Territory (`Enemy-Territory` @ `40342a9`, 2.60b) | OpenGL (idTech 3) | `hosts/et` | works (the free 2.60b release) |
 
 The map exhibits (Quake, Quake 2, idTech 3) take the scene as a map the add-on builds (BSP29, BSP38, BSP46/47) with
 lightmaps baked by the add-on, the way the game's map tools did.

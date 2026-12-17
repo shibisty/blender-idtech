@@ -19,7 +19,7 @@ Blender отдаёт сцену (камеру, меши, материалы, л�
 | Quake 2 (`Quake-2` @ `372afde`, 3.21) | `ref_gl.dll`, цветные лайтмапы | `hosts/quake2` (подмена имён в `sys_win.c`, `vid_dll.c`) | работает |
 | Quake III Arena (`Quake-III-Arena` @ `dbe4ddb`, 1.32) | OpenGL, лайтмапы, шейдеры | `hosts/quake3` (подмена имён в `win_main.c`, `win_glimp.c`) | работает |
 | Return to Castle Wolfenstein, одиночная (`RTCW-SP` @ `70951bc`) | OpenGL (idTech 3) | `hosts/rtcw` | работает |
-| Wolfenstein: Enemy Territory (`Enemy-Territory` @ `40342a9`, 2.60b) | OpenGL (idTech 3) | `hosts/et` | собирается; F12 не проверен — данных игры нет |
+| Wolfenstein: Enemy Territory (`Enemy-Territory` @ `40342a9`, 2.60b) | OpenGL (idTech 3) | `hosts/et` | работает (бесплатный релиз 2.60b) |
 
 Экспонаты-карты (Quake, Quake 2, idTech 3) получают сцену картой, которую строит аддон (BSP29, BSP38, BSP46/47),
 со светом, запечённым аддоном в лайтмапы, — как это делали инструменты карт игры.

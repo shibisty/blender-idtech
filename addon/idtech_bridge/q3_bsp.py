@@ -28,6 +28,7 @@ import numpy as np
 IDENT = b"IBSP"
 LIGHTMAP = 128
 SAMPLE = 16.0                   # samplesize q3map: единиц на люксель
+LIGHTMAP_BY_VERTEX = -3         # tr_local.h: поверхность со светом в вершинах
 MAX_FACE_POINTS = 64            # tr_local.h
 MAX_SOUP_VERTS = 999            # SHADER_MAX_VERTEXES 1000 (RB_CHECKOVERFLOW: >=)
 MAX_SOUP_INDEXES = 5994
@@ -530,7 +531,9 @@ def _write(surfaces, materials, pages, lo, hi, version):
                                   *org, *vec[0], *vec[1], *vec[2], 0, 0))
         else:
             vlo, vhi = s.verts["xyz"].min(0), s.verts["xyz"].max(0)
-            sb.append(struct.pack("<12i3f9f2i", s.shader, -1, 3, nv, len(s.verts), ni, len(s.indexes), -1, 0, 0, 0, 0,
+            # LIGHTMAP_BY_VERTEX (-3), как пишет q3map: ET берёт номер из карты (Q3 и RTCW ставят его сами), а -1
+            # (LIGHTMAP_NONE) у ET — свет по сетке света, которой в карте нет: меш чёрный
+            sb.append(struct.pack("<12i3f9f2i", s.shader, -1, 3, nv, len(s.verts), ni, len(s.indexes), LIGHTMAP_BY_VERTEX, 0, 0, 0, 0,
                                   0, 0, 0, *vlo, *vhi, 0, 0, 0, 0, 0))
         verts.append(s.verts.tobytes())
         idx.append(s.indexes.astype("<i4").tobytes())

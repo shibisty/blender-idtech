@@ -13,7 +13,7 @@
 | **I2** | `doom3-bfg` | `id-Software/DOOM-3-BFG` @ `1caba19` (GPL, 2012) | GLSL (interaction-шейдеры BFG) | файл в копии проекта exe, игра d3xp остаётся | работает на простых сценах; Bistro не помещается в бюджет геометрии (64 МБ) |
 | **I3** | `quake` | `id-Software/Quake` @ `bf4ac42` (WinQuake, 1996) | программный 8-бит | платформа моста (`sys_idb.c`, `vid_idb.c`) вместо Win32; сцена — карта BSP29 | работает с пределами оригинала (17.12: откат правок 0002/0003) |
 | **I5** | `quake3` | `id-Software/Quake-III-Arena` @ `dbe4ddb` (1.32) | `renderer` (OpenGL 1.x, лайтмапы, шейдеры .shader) | подмена `Com_Frame`/`Sys_Error` в `win_main.c`; сцена — карта BSP46 | работает (F12 17.12) |
-| **I6** | `rtcw`, `et` | `RTCW-SP` @ `70951bc`, `Enemy-Territory` @ `40342a9` | renderer idTech 3 RTCW/ET | как I5; сцена — BSP47 | RTCW работает; ET собирается, без данных игры не проверен |
+| **I6** | `rtcw`, `et` | `RTCW-SP` @ `70951bc`, `Enemy-Territory` @ `40342a9` | renderer idTech 3 RTCW/ET | как I5; сцена — BSP47 | работают (F12 17.12) |
 | **I7** | `quake2` | `id-Software/Quake-2` @ `372afde` (3.21) | `ref_gl.dll` | подмена `Qcommon_Init`/`Qcommon_Frame` в `sys_win.c` и `GetProcAddress` в `vid_dll.c`; сцена — карта BSP38 | работает (F12 17.12) |
 | I8 | `dhewm3` | dhewm/dhewm3 (SDL2, x64) | ARB, ARB2 | `base.dll` (своя ABI игры) | позже — «Doom 3 после сообщества» |
 | I9 | `rbdoom3bfg` | RobertBeckebans/RBDOOM-3-BFG | PBR, shadow maps, HDR; OpenGL / Vulkan / DX12 (NVRHI) | как I2 | позже |
@@ -163,8 +163,10 @@ GI в Doom 3 нет, и «солнца» как сущности тоже: кл�
 - **RTCW: размытые текстуры** — так задумано движком: `Upload32` уменьшает текстуру вдвое, пока её среднеквадратичное
   отличие от уменьшенной меньше 1 (`r_rmse`). Текстуры-клетки тестовой сцены — плоские цвета, и движок их сжимает.
 - **ET** — Wolfenstein: Enemy Territory (2003, idTech 3, GPL 2010). Не путать с Enemy Territory: Quake Wars (2007,
-  id Tech 4): его исходники не публиковались, экспонатом он быть не может. Данные W:ET 2.60b (`etmain\pak0.pk3`,
-  бесплатный релиз) не установлены — F12 не проверен.
+  id Tech 4): его исходники не публиковались, экспонатом он быть не может. Данные — бесплатный W:ET 2.60b
+  (`etmain\pak0.pk3`, Steam).
+- **Свет вершин у ET.** Номер лайтмапы triangle soup ET берёт из карты (Q3 и RTCW ставят `LIGHTMAP_BY_VERTEX` сами):
+  сборщик пишет `-3`, как q3map; при `-1` (`LIGHTMAP_NONE`) меш освещается сеткой света, которой в карте нет, — чёрный.
 
 ## I7 — Quake 2 (3.21, GPL 2001), 17.12
 
