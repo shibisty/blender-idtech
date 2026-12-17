@@ -23,8 +23,17 @@ EXHIBITS = {
     "doom3-bfg": {"exe": "Doom3BFG.exe", "renderers": ("glsl",)},
     # сцена — карта BSP29, которую строит аддон (quake_sync.py); рендер — программный WinQuake
     "quake": {"exe": "quake_idb.exe", "renderers": ("software",)},
+    # Quake 2: карта BSP38 (quake_sync.Q2Sync), рендер — ref_gl.dll игры
+    "quake2": {"exe": "quake2_idb.exe", "renderers": ("gl",), "game_dir": "baseq2", "marker": "pak0.pak"},
+    # idTech 3: сцена — карта BSP46/47, которую строит аддон (q3_sync.py); рендер — OpenGL игры
+    "quake3": {"exe": "quake3_idb.exe", "renderers": ("gl",), "game_dir": "baseq3", "marker": "pak0.pk3"},
+    "rtcw": {"exe": "rtcw_idb.exe", "renderers": ("gl",), "game_dir": "main", "marker": "pak0.pk3"},
+    "et": {"exe": "et_idb.exe", "renderers": ("gl",), "game_dir": "etmain", "marker": "pak0.pk3"},
 }
 QUAKE_MAP = "idb_scene"
+# экспонаты, у которых сцена — карта, собранная аддоном (кадр — когда карта загружена, а не по имени карты игры)
+MAP_EXHIBITS = ("quake", "quake2", "quake3", "rtcw", "et")
+IDTECH3 = ("quake3", "rtcw", "et")
 RENDERERS = {k: v["renderers"] for k, v in EXHIBITS.items()}
 
 
@@ -84,6 +93,10 @@ def host_command(cfg, port):
         raise client.IdbError("host executable not found: %s (run build.bat)", cfg.exe or "-")
     if cfg.profile == "quake":
         return _quake_command(cfg, port)
+    if cfg.profile in IDTECH3:
+        return _idtech3_command(cfg, port)
+    if cfg.profile == "quake2":
+        return _quake2_command(cfg, port)
     game = cfg.game_root
     if not game or not os.path.isdir(os.path.join(game, "base")):
         raise client.IdbError("no base folder in the game folder: %s", game or "-")
@@ -114,21 +127,6 @@ def host_command(cfg, port):
     return args, bindir, home
 
 
-def exe_bits(path):
-    """32 или 64: разрядность exe по заголовку PE (0 — не PE)."""
-    import struct
-    try:
-        with open(path, "rb") as f:
-            head = f.read(4096)
-        pe = struct.unpack_from("<I", head, 0x3C)[0]
-        if head[pe:pe + 4] != b"PE\0\0":
-            return 0
-        machine = struct.unpack_from("<H", head, pe + 4)[0]
-        return 64 if machine in (0x8664, 0xAA64) else 32
-    except (OSError, struct.error, IndexError):
-        return 0
-
-
 def quake_paks(game):
     """PAK игры Quake (id1/pak0.pak, pak1.pak, ...) — пути. Хватит shareware pak0.pak (палитра, gfx.wad):
     карту сцены мост грузит сам, мимо файловой системы и сервера игры."""
@@ -154,16 +152,101 @@ def _quake_command(cfg, port):
         raise client.IdbError("no id1/pak0.pak in the game folder: %s", cfg.game_root or "-")
     home = cfg.home or default_home(cfg.exe)
     bindir = os.path.dirname(os.path.abspath(cfg.exe))
-    big = exe_bits(cfg.exe) == 64
-    args = [cfg.exe, "-basedir", os.path.normpath(home), "-heapsize", "1900000" if big else "262144",
-            "-surfcachesize", "65536" if big else "16384", "-condebug", "+idb_port", str(port),
-            # поверхностей и рёбер в кадре: у сцены их больше, чем у карт игры (r_main.c NUMSTACKSURFACES 1000);
-            # x64 с правкой 0003: edge_t.surfs 32-битные — больше 65535 поверхностей в кадре
-            "+r_maxsurfs", "6000000" if big else "65535", "+r_maxedges", "12000000" if big else "262144"]
+    args = [cfg.exe, "-basedir", os.path.normpath(home), "-heapsize", "262144", "-surfcachesize", "16384",
+            "-condebug", "+idb_port", str(port),
+            # поверхностей и рёбер в кадре — переменные движка: у сцены их больше, чем у карт игры
+            # (r_main.c NUMSTACKSURFACES 1000); edge_t.surfs — 16 бит, больше 65535 поверхностей рендер не держит
+            "+r_maxsurfs", "65535", "+r_maxedges", "262144"]
     if cfg.extra_args.strip():
         args += cfg.extra_args.split()
     args.append("+idb_pump")
     return args, bindir, home
+
+
+def _idtech3_command(cfg, port):
+    """Quake III Arena / RTCW / ET: данные игры (fs_basepath) — установленная игра, карта сцены и её картинки —
+    в home (fs_homepath), окно — размера кадра F12; звука, мыши, сети и сетевых VM (QVM интерпретатором: JIT 2005
+    года не знает DEP) нет."""
+    ex = EXHIBITS[cfg.profile]
+    game = cfg.game_root
+    if not game or not os.path.isfile(os.path.join(game, ex["game_dir"], ex["marker"])):
+        raise client.IdbError("no %s/%s in the game folder: %s", ex["game_dir"], ex["marker"], game or "-")
+    home = cfg.home or default_home(cfg.exe)
+    bindir = os.path.dirname(os.path.abspath(cfg.exe))
+
+    def cv(name, value):
+        return ["+set", name, str(value)]
+
+    args = [cfg.exe]
+    args += cv("fs_basepath", os.path.normpath(game)) + cv("fs_homepath", os.path.normpath(home))
+    args += cv("fs_cdpath", os.path.normpath(game))
+    args += cv("r_mode", -1) + cv("r_customwidth", cfg.width) + cv("r_customheight", cfg.height)
+    args += cv("r_fullscreen", 0) + cv("r_ignorehwgamma", 1) + cv("r_smp", 0) + cv("r_swapInterval", 0)
+    args += cv("r_picmip", 0) + cv("r_ext_compressed_textures", 0) + cv("r_texturebits", 32) + cv("r_colorbits", 32) + cv("r_depthbits", 24)
+    args += cv("r_vertexlight", 0) + cv("r_subdivisions", 4) + cv("r_dynamiclight", 0)
+    args += cv("vid_xpos", 32) + cv("vid_ypos", 32)
+    args += cv("s_initsound", 0) + cv("in_mouse", 0) + cv("in_joystick", 0) + cv("net_noudp", 1) + cv("net_noipx", 1)
+    if cfg.profile == "quake3":                 # QVM интерпретатором
+        args += cv("vm_ui", 1) + cv("vm_cgame", 1) + cv("vm_game", 1)
+    else:                                       # RTCW, ET: ui/cgame/qagame — DLL игры, без окна «не проверенная DLL»
+        args += cv("vm_ui", 0) + cv("vm_cgame", 0) + cv("vm_game", 0) + cv("com_blindlyLoadDLLs", 1)
+    args += cv("com_introplayed", 1) + cv("logfile", 2)
+    args += cv("com_hunkMegs", 256) + cv("com_zoneMegs", 64) + cv("sv_pure", 0) + cv("cl_allowDownload", 0)
+    args += cv("idb_port", port) + cv("idb_show", 1 if cfg.show_window else 0)
+    for k, v in sorted(cfg.cvars.items()):
+        args += cv(k, v)
+    if cfg.extra_args.strip():
+        args += cfg.extra_args.split()
+    # RTCW: WolfSP.exe грузил uix86.dll/cgamex86.dll из текущего каталога (корень игры), Sys_LoadDll ищет там первым
+    cwd = os.path.normpath(game) if cfg.profile == "rtcw" else bindir
+    return args, cwd, home
+
+
+def _no_spaces(path):
+    """Путь без пробелов для командной строки Quake 2: ParseCommandLine (sys_win.c) режет её по пробелам и не знает
+    кавычек. Короткое имя 8.3 (GetShortPathNameW); None — если его нет (8.3 выключены на томе)."""
+    path = os.path.normpath(path)
+    if " " not in path:
+        return path
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(1024)
+        n = ctypes.windll.kernel32.GetShortPathNameW(path, buf, 1024)
+        short = buf.value if 0 < n < 1024 else ""
+    except (AttributeError, OSError):
+        short = ""
+    return short if short and " " not in short else None
+
+
+def _quake2_command(cfg, port):
+    """Quake 2: basedir (файлы, которые пишет игра, config.cfg, qconsole.log, и карта сцены с текстурами) — home,
+    рабочий каталог, как у игры (basedir "."): пути игры — char[MAX_QPATH] (64), длинный путь runtime к qconsole.log
+    переполняет Com_sprintf, а её сообщение — снова в журнал, рекурсия до переполнения стека. PAK игры — из cddir
+    (установленная игра, второй путь поиска FS_InitFilesystem); окно — gl_mode 9 размера кадра
+    (idb_width/idb_height: мост пишет их в таблицу режимов до старта рендера). +echo — команда после +set: без неё
+    Qcommon_Init запускает демо (d1). В командной строке не больше MAX_NUM_ARGVS (50) слов: постоянные настройки —
+    в home\\baseq2\\config.cfg (Qcommon_Init исполняет его до CL_Init), его пишет _prepare_quake2_home."""
+    ex = EXHIBITS["quake2"]
+    game = cfg.game_root
+    if not game or not os.path.isfile(os.path.join(game, ex["game_dir"], ex["marker"])):
+        raise client.IdbError("no %s/%s in the game folder: %s", ex["game_dir"], ex["marker"], game or "-")
+    home = cfg.home or default_home(cfg.exe)
+    bindir = os.path.dirname(os.path.abspath(cfg.exe))
+
+    def cv(name, value):
+        return ["+set", name, str(value)]
+
+    cd = _no_spaces(game)                       # None: PAK игры — жёсткими ссылками в home (_prepare_quake2_home)
+    args = [cfg.exe]
+    args += cv("basedir", ".") + (cv("cddir", cd) if cd else [])
+    args += cv("idb_width", cfg.width) + cv("idb_height", cfg.height)
+    args += cv("idb_port", port) + cv("idb_show", 1 if cfg.show_window else 0)
+    for k, v in sorted(cfg.cvars.items()):
+        args += cv(k, v)
+    if cfg.extra_args.strip():
+        args += cfg.extra_args.split()
+    args += ["+echo", "idb"]
+    return args, home, home
 
 
 def _prepare_quake_home(cfg, home):
@@ -182,12 +265,46 @@ def _prepare_quake_home(cfg, home):
             shutil.copy2(src, d)
 
 
+QUAKE2_CONFIG = (("vid_ref", "gl"), ("gl_mode", 9), ("vid_fullscreen", 0), ("vid_xpos", 32), ("vid_ypos", 32),
+                 ("gl_swapinterval", 0), ("gl_picmip", 0), ("gl_dynamic", 0), ("gl_driver", "opengl32"),
+                 ("s_initsound", 0), ("cd_nocd", 1), ("in_mouse", 0), ("in_joystick", 0), ("logfile", 2))
+
+
+def _prepare_quake2_home(cfg, home):
+    """baseq2\\maps и config.cfg в home; если у каталога игры нет пути без пробелов — PAK игры жёсткими ссылками в
+    home\\baseq2."""
+    import shutil
+    dst = os.path.join(home, "baseq2")
+    os.makedirs(os.path.join(dst, "maps"), exist_ok=True)
+    with open(os.path.join(dst, "config.cfg"), "w", encoding="ascii", newline="\n") as f:
+        f.write("// idtech_bridge: rewritten on every start\n")
+        for k, v in QUAKE2_CONFIG:
+            f.write('set %s "%s"\n' % (k, v))
+    if _no_spaces(cfg.game_root) is not None:
+        return
+    src_dir = os.path.join(cfg.game_root, "baseq2")
+    for name in sorted(os.listdir(src_dir)):
+        if not (name.lower().startswith("pak") and name.lower().endswith(".pak")):
+            continue
+        src, d = os.path.join(src_dir, name), os.path.join(dst, name.lower())
+        if os.path.isfile(d) and os.path.getsize(d) == os.path.getsize(src):
+            continue
+        try:
+            os.link(src, d)
+        except OSError:
+            shutil.copy2(src, d)
+
+
 def _launch_host(cfg):
     cfg.run_port = _free_port(cfg.port)
     args, cwd, home = host_command(cfg, cfg.run_port)
     if cfg.profile == "quake":
         _prepare_quake_home(cfg, home)
         cwd = home                                    # idb_error.txt пишется в рабочий каталог
+    elif cfg.profile == "quake2":
+        _prepare_quake2_home(cfg, home)
+    elif cfg.profile in IDTECH3:
+        os.makedirs(os.path.join(home, EXHIBITS[cfg.profile]["game_dir"], "maps"), exist_ok=True)
     else:
         os.makedirs(os.path.join(home, "base"), exist_ok=True)
     log("запуск: %s" % subprocess.list2cmdline(args))
@@ -334,14 +451,14 @@ class Session:
             self.cli.request("console", line="reloadImages")            # уже загруженные картинки — заново
         self._cvars_sent.update(changed)
 
-    def load_map_now(self, name, timeout=300.0):
+    def load_map_now(self, name, timeout=300.0, **fields):
         """Загрузить карту сразу, в потоке вызвавшего (Quake: карта сцены пересобрана). Ошибка — исключение."""
         if not self.cli or self.state != self.READY:
             raise client.IdbError("host not ready: %s", self.message or self.state)
         with self._frame_lock:
             self.loaded_map = None
             t0 = time.time()
-            self.cli.request("stage", map=name, timeout=timeout)
+            self.cli.request("stage", map=name, timeout=timeout, **fields)
             self.loaded_map = name
             log("карта %r загружена за %.1f с" % (name, time.time() - t0))
         self.invalidate()
@@ -369,7 +486,7 @@ class Session:
             if self.cfg.profile == "doom3":
                 self._apply_renderer(self.cfg.renderer)
             self._apply_cvars()
-            if self.cfg.profile == "quake":
+            if self.cfg.profile in MAP_EXHIBITS:
                 self.loaded_map = None            # карту сцены строит и загружает аддон (load_map_now)
             else:
                 self._load_map(self.cfg.map)
@@ -429,7 +546,7 @@ class Session:
             self._apply_cvars()
             if want is None or not consumed or self._still or rev == sent_rev:
                 continue
-            if self.cfg.profile == "quake" and self.loaded_map is None:
+            if self.cfg.profile in MAP_EXHIBITS and self.loaded_map is None:
                 continue                          # карты ещё нет: кадр рисовать нечем
             with self._frame_lock:                   # кадр вьюпорта и кадр F12 не перебивают друг друга
                 if self._still:

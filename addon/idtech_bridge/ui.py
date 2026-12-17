@@ -4,7 +4,7 @@ import math
 import bpy
 
 from . import debug, engine, i18n, props
-from .session import RENDERERS, Session
+from .session import MAP_EXHIBITS, RENDERERS, Session
 
 EYE_HEIGHT = 68.0       # pm_normalviewheight Doom 3, единиц над полом
 
@@ -141,16 +141,17 @@ class IDB_PT_render(bpy.types.Panel):
         sess = engine.current_session()
         col = lay.column()
         col.prop(s, "profile")
-        if s.profile != "quake":                # один рендер: программный
+        maps = s.profile in MAP_EXHIBITS
+        if not maps:                            # Quake, idTech 3: один рендер
             col.prop(s, "renderer")
-        if s.profile == "quake":
+        if maps:
             pass
         elif s.renderer not in RENDERERS.get(s.profile, ()):
             col.label(text="This renderer is not available in the selected engine", icon="ERROR")
         elif sess is not None and sess.info and s.renderer != "best" and \
                 s.renderer not in sess.info.get("renderers", [s.renderer]):
             col.label(text="The GPU has no extensions for this back end: the engine falls back", icon="INFO")
-        quake = s.profile == "quake"
+        quake = maps
         if not quake:
             col.prop(s, "stage")
         if s.stage == "MAP" and not quake:
@@ -170,7 +171,8 @@ class IDB_PT_render(bpy.types.Panel):
         col.prop(s, "sun_scale")
         col.prop(s, "quake_sky")
         col.prop(s, "quake_sky_samples")
-        col.prop(s, "bounce")
+        if s.profile in ("quake", "quake2"):
+            col.prop(s, "bounce")
         col.prop(s, "quake_exposure")
         col.prop(s, "quake_light_scale")
         col.prop(s, "use_world_ambient")
@@ -178,19 +180,25 @@ class IDB_PT_render(bpy.types.Panel):
         sub.active = s.use_world_ambient
         sub.prop(s, "world_ambient")
         col = lay.column(heading="Map")
-        col.prop(s, "quake_tri_budget")
-        col.prop(s, "quake_density")
+        if s.profile in ("quake", "quake2"):
+            col.prop(s, "quake_tri_budget")
+            col.prop(s, "quake_density")
+        else:
+            col.prop(s, "q3_tri_budget")
+            col.prop(s, "q3_sample")
         sync = engine.current_sync()
         if sync is not None and getattr(sync, "stats", None):
             st = sync.stats
-            col.label(text=i18n.tr("%d of %d triangles, %d faces, %d leafs, %d textures", st.get("triangles", 0),
-                                   st.get("source_triangles", 0), st.get("faces", 0), st.get("leafs", 0),
-                                   st.get("textures", 0)), translate=False)
+            if s.profile in ("quake", "quake2"):
+                col.label(text=i18n.tr("%d of %d triangles, %d faces, %d leafs, %d textures", st.get("triangles", 0),
+                                       st.get("source_triangles", 0), st.get("faces", 0), st.get("leafs", 0),
+                                       st.get("textures", 0)), translate=False)
+            else:
+                col.label(text=i18n.tr("%d of %d triangles, %d surfaces, %d lightmaps", st.get("triangles", 0),
+                                       st.get("source_triangles", 0), st.get("surfaces", 0), st.get("lightmaps", 0)),
+                          translate=False)
         if sync is not None and getattr(sync, "message", ""):
-            info = sync.message.startswith("the map is rebuilt")
-            col.label(text=i18n.tr("the map is rebuilt on F12 (whole scene)") if info else sync.message,
-                      icon="INFO" if info else "ERROR",
-                      translate=False)
+            col.label(text=sync.message, icon="ERROR", translate=False)
 
     @staticmethod
     def _draw_doom(lay, s):
@@ -226,7 +234,7 @@ class IDB_PT_render(bpy.types.Panel):
     def _draw_frame(lay, context, s, sess):
         col = lay.column(heading="Frame")
         col.prop(s, "viewport_scale")
-        if s.profile != "quake":
+        if s.profile not in MAP_EXHIBITS:
             col.prop(s, "gamma")
         col.prop(s, "settle_final")
         vs = context.scene.view_settings

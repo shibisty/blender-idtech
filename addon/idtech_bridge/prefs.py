@@ -48,6 +48,22 @@ class IDB_Preferences(bpy.types.AddonPreferences):
         description=("Quake folder with id1/pak0.pak (the shareware version is enough: palette and graphics). "
                      "Empty: runtime/quake/game_path.txt"),
         subtype="DIR_PATH")
+    quake2_game: StringProperty(
+        name="Quake 2 game",
+        description="Quake 2 folder with baseq2/pak0.pak (the full game: textures of the palette). Empty: runtime/quake2/game_path.txt",
+        subtype="DIR_PATH")
+    quake3_game: StringProperty(
+        name="Quake III Arena game",
+        description="Quake III Arena folder with baseq3/pak0.pk3. Empty: runtime/quake3/game_path.txt",
+        subtype="DIR_PATH")
+    rtcw_game: StringProperty(
+        name="RTCW game",
+        description="Return to Castle Wolfenstein folder with Main/pak0.pk3 and uix86.dll. Empty: runtime/rtcw/game_path.txt",
+        subtype="DIR_PATH")
+    et_game: StringProperty(
+        name="Enemy Territory game",
+        description="Wolfenstein: Enemy Territory folder with etmain/pak0.pk3. Empty: runtime/et/game_path.txt",
+        subtype="DIR_PATH")
     mode: EnumProperty(
         name="Host",
         items=[("launch", "Launch", "The add-on starts and closes the host itself"),
@@ -76,7 +92,9 @@ class IDB_Preferences(bpy.types.AddonPreferences):
         return ""
 
     def game_for(self, profile):
-        own = {"doom3": self.doom3_game, "doom3-bfg": self.bfg_game, "quake": getattr(self, "quake_game", "")}.get(profile, "")
+        own = {"doom3": self.doom3_game, "doom3-bfg": self.bfg_game, "quake": getattr(self, "quake_game", ""),
+               "quake2": getattr(self, "quake2_game", ""), "quake3": getattr(self, "quake3_game", ""), "rtcw": getattr(self, "rtcw_game", ""),
+               "et": getattr(self, "et_game", "")}.get(profile, "")
         if own:
             return os.path.normpath(bpy.path.abspath(own))
         exe = self.exe_for(profile)
@@ -114,6 +132,19 @@ class IDB_Preferences(bpy.types.AddonPreferences):
         box.prop(self, "quake_game")
         if not self.quake_game:
             box.label(text=i18n.tr("Current: %s", self.game_for("quake") or "-"), translate=False)
+        box = col.box()
+        box.label(text="Quake 2 (ref_gl)")
+        box.label(text=i18n.tr("Current: %s", self.exe_for("quake2") or "-"), translate=False)
+        box.prop(self, "quake2_game")
+        if not self.quake2_game:
+            box.label(text=i18n.tr("Current: %s", self.game_for("quake2") or "-"), translate=False)
+        box = col.box()
+        box.label(text="idTech 3 (OpenGL)")
+        for profile, prop in (("quake3", "quake3_game"), ("rtcw", "rtcw_game"), ("et", "et_game")):
+            box.label(text=i18n.tr("Current: %s", self.exe_for(profile) or "-"), translate=False)
+            box.prop(self, prop)
+            if not getattr(self, prop):
+                box.label(text=i18n.tr("Current: %s", self.game_for(profile) or "-"), translate=False)
         col.prop(self, "show_window")
         col.prop(self, "extra_args")
 

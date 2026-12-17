@@ -1,6 +1,6 @@
 // IDB bridge for the Quake exhibit, server side: protocol (doc/protocol.md) over hosts/common, engine calls through
-// idb_quake.h. The scene comes as a map: the add-on writes <gamedir>/maps/idb_scene.bsp (BSP29 or BSP2 with its
-// lightmaps) and sends "stage"; the bridge loads it as the client's world (idbq_load_world: no server, no progs.dat)
+// idb_quake.h. The scene comes as a map: the add-on writes <gamedir>/maps/idb_scene.bsp (BSP29 with its lightmaps,
+// within the limits of the 1996 engine) and sends "stage"; the bridge loads it as the client's world (idbq_load_world: no server, no progs.dat)
 // and draws views of it with the software renderer (idbq_render).
 //
 // Commands: hello, status, stage {map}, camera {origin, axis, fov_x}, frame {w, h, settle, gamma, linear},
@@ -129,7 +129,7 @@ private:
 		 .s("renderer", "software").s("map", idbq_map_name()).s("gamedir", idbq_gamedir())
 		 .s("gl_vendor", "").s("gl_renderer", "WinQuake software renderer").s("gl_version", "")
 		 .i("max_w", idbq_max_width()).i("max_h", idbq_max_height())
-		 .i("max_leafs", idbq_max_leafs()).i("bits", idbq_pointer_bits()).i("bsp2", 1);
+		 .i("max_leafs", idbq_max_leafs()).i("bits", idbq_pointer_bits());
 		w.begin_arr("renderers").item("software").end_arr();
 		w.begin_arr("maps").end_arr();
 		Reply(w);

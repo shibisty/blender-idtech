@@ -1,6 +1,7 @@
 ﻿<#
 .SYNOPSIS
-  Сборка хостов музея idTech одной командой на Visual Studio 2022+: Doom 3 (GPL), Doom 3 BFG Edition (GPL), Quake (WinQuake, GPL).
+  Сборка хостов музея idTech одной командой на Visual Studio 2022+: Doom 3 (GPL), Doom 3 BFG Edition (GPL), Quake (WinQuake, GPL),
+  Quake 2, Quake III Arena, Return to Castle Wolfenstein (одиночная), Wolfenstein: Enemy Territory (GPL).
 
 .DESCRIPTION
   1. Проверяет git и Visual Studio 2022 (или новее) с C++ для Win32 (набор v143, без него — самый новый: VS2026 — v145).
@@ -11,13 +12,21 @@
        museum\doom3       — id-Software/DOOM-3     @ a9c49da (релиз GPL 22.11.2011)
        museum\doom3-bfg   — id-Software/DOOM-3-BFG @ 1caba19 (релиз GPL 26.11.2012 + правка заголовков 2015)
        museum\quake       — id-Software/Quake      @ bf4ac42 (WinQuake: программный рендер)
-     Если есть локальные клоны (-Sources, по умолчанию C:\OSPanel6\home\idtech\DOOM-3, \DOOM-3-BFG, \Quake), подмодули
+       museum\quake2      — id-Software/Quake-2 (3.21, рендер ref_gl)
+       museum\quake3      — id-Software/Quake-III-Arena (код 1.32, рендер OpenGL)
+       museum\rtcw        — id-Software/RTCW-SP     (одиночная игра 1.41, рендер OpenGL)
+       museum\et          — id-Software/Enemy-Territory (2.60b, рендер OpenGL)
+     Если есть локальные клоны (-Sources, по умолчанию C:\OSPanel6\home\references\idtech\DOOM-3, \DOOM-3-BFG, \Quake), подмодули
      берутся из них, без сети. Каждый запуск: submodule update + сброс правок (reset --hard, clean).
   3. Накладывает правки сборки (hosts\<экспонат>\patches) — только то, без чего дерево не собирается на VS2022+.
   4. Doom 3: решение neo\doom.sln (DoomDLL: DOOM3.exe, idLib, curl, TypeInfo) + мост hosts\doom3\idbGame
      (gamex86.dll вместо игры). BFG: копия проекта exe (neo\doomexe_idb.vcxproj) с мостом hosts\doom3-bfg\idb_bfg.cpp,
      игра d3xp остаётся в exe как есть. Quake: свой проект hosts\quake\quake_idb.vcxproj (файлы движка из museum\quake\WinQuake,
-     платформа — sys_idb.c и vid_idb.c моста вместо sys_win.c и vid_win.c).
+     платформа — sys_idb.c и vid_idb.c моста вместо sys_win.c и vid_win.c). idTech 3: свои проекты hosts\quake3\quake3_idb.vcxproj,
+     hosts\rtcw\rtcw_idb.vcxproj, hosts\et\et_idb.vcxproj (файлы движка и рендера по спискам vcproj id, мост — hosts\quake3\idb_q3_glue.c
+     через подмену имён при компиляции win_main.c и win_glimp.c); у ET — qcommon\dl_main_stubs.c вместо libcurl. Quake 2:
+     hosts\quake2\quake2_idb.vcxproj (файлы quake2.dsp + мост hosts\quake2\idb_q2_glue.c, подмена имён в sys_win.c и vid_dll.c)
+     и hosts\quake2\ref_gl_idb.vcxproj (ref_gl.dll по ref_gl.dsp, без правок).
   5. Раскладывает runtime\<экспонат>: bin\, home\ (fs_savepath хоста), game_path.txt (fs_basepath — каталог игры).
      Данные игры не копируются: движок читает pk4/resources прямо из установленной игры.
 
@@ -29,15 +38,21 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('all', 'doom3', 'doom3-bfg', 'quake')] [string[]] $Exhibit = @('all'),
+    [ValidateSet('all', 'doom3', 'doom3-bfg', 'quake', 'quake2', 'quake3', 'rtcw', 'et')] [string[]] $Exhibit = @('all'),
     # каталог игры Doom 3 (base\pak000.pk4, патч 1.3.1); запоминается в runtime\doom3\game_path.txt
     [string] $Doom3Game = '',
     # каталог Doom 3 BFG Edition (base\*.resources); запоминается в runtime\doom3-bfg\game_path.txt
     [string] $BfgGame = '',
     # каталог Quake (id1\pak0.pak, хватит shareware); запоминается в runtime\quake\game_path.txt
     [string] $QuakeGame = '',
+    # каталоги игр Quake 2 и idTech 3 (baseq2\pak0.pak, baseq3\pak0.pk3, Main\pak0.pk3, etmain\pak0.pk3);
+    # запоминаются в runtime\<экспонат>\game_path.txt
+    [string] $Q2Game = '',
+    [string] $Q3Game = '',
+    [string] $RtcwGame = '',
+    [string] $EtGame = '',
     # каталог с локальными клонами id-Software (DOOM-3, DOOM-3-BFG)
-    [string] $Sources = 'C:\OSPanel6\home\idtech',
+    [string] $Sources = 'C:\OSPanel6\home\references\idtech',
     # DirectX SDK (June 2010): папка с Include\XAudio2.h и Lib (x86); пусто — DXSDK_DIR или соседний blender-xray
     [string] $DxSdk = '',
     [switch] $NoFetch,
@@ -51,6 +66,14 @@ $Config  = 'Release'
 $BuildD3  = ($Exhibit -contains 'all') -or ($Exhibit -contains 'doom3')
 $BuildBfg = ($Exhibit -contains 'all') -or ($Exhibit -contains 'doom3-bfg')
 $BuildQ1  = ($Exhibit -contains 'all') -or ($Exhibit -contains 'quake')
+# Quake 2 и idTech 3: экспонат, каталог исходников (подмодуль), его подкаталог с кодом, локальный клон, каталог игры и её маркер,
+# библиотеки рендера рядом с exe (Quake 2: ref_gl.dll)
+$Q3List = @(
+    @{ name = 'quake2'; title = 'Quake 2';         local = 'Quake-2';         code = '.';    game = $Q2Game;   dir = 'baseq2'; marker = 'pak0.pak'; dlls = @('ref_gl') },
+    @{ name = 'quake3'; title = 'Quake III Arena'; local = 'Quake-III-Arena'; code = 'code'; game = $Q3Game;   dir = 'baseq3'; marker = 'pak0.pk3' },
+    @{ name = 'rtcw';   title = 'RTCW (SP)';       local = 'RTCW-SP';         code = 'src';  game = $RtcwGame; dir = 'Main';   marker = 'pak0.pk3' },
+    @{ name = 'et';     title = 'Enemy Territory'; local = 'Enemy-Territory'; code = 'src';  game = $EtGame;   dir = 'etmain'; marker = 'pak0.pk3' }
+) | Where-Object { ($Exhibit -contains 'all') -or ($Exhibit -contains $_.name) }
 
 function Step($text) { Write-Host ''; Write-Host "== $text" -ForegroundColor Cyan }
 function Ok($text)   { Write-Host "   $text" -ForegroundColor Green }
@@ -112,7 +135,8 @@ Ok "git: $((git --version) -join ' ')"
 if (-not (Test-Path (Join-Path $Root '.git'))) { Fail "$Root — не репозиторий git: нужен git clone (подмодули), а не архив" }
 # «dubious ownership»: доверяем своему репозиторию, подмодулям и локальным клонам — только для git в этом скрипте
 $safe = @($Root, (Join-Path $Museum 'doom3'), (Join-Path $Museum 'doom3-bfg'), (Join-Path $Museum 'quake'),
-          (Join-Path $Sources 'DOOM-3'), (Join-Path $Sources 'DOOM-3-BFG'), (Join-Path $Sources 'Quake')) |
+          (Join-Path $Sources 'DOOM-3'), (Join-Path $Sources 'DOOM-3-BFG'), (Join-Path $Sources 'Quake')) +
+        @($Q3List | ForEach-Object { (Join-Path $Museum $_.name); (Join-Path $Sources $_.local) }) |
     ForEach-Object { $_ -replace '\\', '/' }
 $env:GIT_CONFIG_COUNT = "$($safe.Count + 1)"
 for ($i = 0; $i -lt $safe.Count; $i++) {
@@ -187,7 +211,7 @@ if ($BuildBfg) {
                               'Установщик DXSDK_Jun10.exe от Microsoft; ошибку S1023 при установке (Visual C++ 2010 Redistributable) можно пропустить.')
     }
 }
-if (-not $BuildD3 -and -not $BuildBfg -and -not $BuildQ1) { Fail 'нечего собирать: ни одному экспонату не хватает окружения (см. выше)' }
+if (-not $BuildD3 -and -not $BuildBfg -and -not $BuildQ1 -and -not $Q3List) { Fail 'нечего собирать: ни одному экспонату не хватает окружения (см. выше)' }
 
 # ------------------------------------------------------------------------------------------------
 Step 'Исходники'
@@ -196,6 +220,7 @@ $subs = @()
 if ($BuildD3)  { $subs += @{ path = 'museum/doom3';     local = (Join-Path $Sources 'DOOM-3') } }
 if ($BuildBfg) { $subs += @{ path = 'museum/doom3-bfg'; local = (Join-Path $Sources 'DOOM-3-BFG') } }
 if ($BuildQ1)  { $subs += @{ path = 'museum/quake';     local = (Join-Path $Sources 'Quake') } }
+foreach ($g in $Q3List) { $subs += @{ path = "museum/$($g.name)"; local = (Join-Path $Sources $g.local) } }
 foreach ($s in $subs) {
     # локальный клон вместо GitHub — только в .git/config этого клона, .gitmodules не меняется
     if (Test-Path (Join-Path $s.local '.git')) {
@@ -317,36 +342,28 @@ if ($BuildQ1) {
     Step 'Quake: сборка'
     New-Item -ItemType Directory -Force $Out | Out-Null
     $log1 = Join-Path $Out 'build_quake.log'
-    Info "quake_idb.exe (WinQuake x64, программный рендер + мост), лог: $log1"
-    # x64: правка 0003 (BSP2, 64-битные указатели) — карта сцены любого размера; остальные экспонаты — Win32
-    $commonQ = $common | ForEach-Object { if ($_ -eq '/p:Platform=Win32') { '/p:Platform=x64' } else { $_ } }
-    if ((Run $msbuild (@((Join-Path $HostQ 'quake_idb.vcxproj'), "/t:$target", "/p:IdbSrc=$(Join-Path $Tree 'WinQuake')", "/p:IdbOut=$Out") + $commonQ + @("/flp:LogFile=$log1;Verbosity=normal"))) -ne 0) {
+    Info "quake_idb.exe (WinQuake Win32, программный рендер 1996 года + мост), лог: $log1"
+    if ((Run $msbuild (@((Join-Path $HostQ 'quake_idb.vcxproj'), "/t:$target", "/p:IdbSrc=$(Join-Path $Tree 'WinQuake')", "/p:IdbOut=$Out") + $common + @("/flp:LogFile=$log1;Verbosity=normal"))) -ne 0) {
         Fail "сборка Quake не удалась. Пришли $log1"
     }
     $exe = Join-Path $Out 'quake_idb.exe'
     if (-not (Test-Path $exe)) { Fail "после сборки нет $exe" }
     Ok 'quake_idb.exe'
-    # сборщик карты всей сцены (BSP2 и свет на всех ядрах): аддон вызывает его для хоста x64
-    $log2 = Join-Path $Out 'build_idb_qbsp.log'
-    if ((Run $msbuild (@((Join-Path $HostQ 'tools\idb_qbsp.vcxproj'), "/t:$target", "/p:IdbOut=$Out") + $commonQ + @("/flp:LogFile=$log2;Verbosity=normal"))) -ne 0) {
-        Fail "сборка idb_qbsp не удалась. Пришли $log2"
-    }
-    $qbsp = Join-Path $Out 'idb_qbsp.exe'
-    if (-not (Test-Path $qbsp)) { Fail "после сборки нет $qbsp" }
-    Ok 'idb_qbsp.exe'
 
     Step 'Quake: runtime'
     $bin = Join-Path $Runtime 'bin'
     New-Item -ItemType Directory -Force $bin, (Join-Path $Runtime 'home\id1\maps') | Out-Null
     try {
         Copy-Item $exe $bin -Force -ErrorAction Stop
-        Copy-Item $qbsp $bin -Force -ErrorAction Stop
     } catch {
         Fail ("хост Quake ещё запущен (runtime\quake\bin\quake_idb.exe занят): нажми Stop в панели idTech " +
               "(Render > idTech) или закрой Blender и запусти сборку снова")
     }
     $pdb = Join-Path $Out 'quake_idb.pdb'
     if (Test-Path $pdb) { Copy-Item $pdb $bin -Force }
+    Remove-Item (Join-Path $Out 'intermediate') -Recurse -Force -ErrorAction SilentlyContinue
+    # сборщик карт всей сцены (idb_qbsp.exe) был у хоста x64 с правками 0002/0003 — рендер вернулся к оригиналу
+    Remove-Item (Join-Path $bin 'idb_qbsp.exe') -ErrorAction SilentlyContinue
     # каталог игры: id1\pak0.pak (палитра, gfx.wad; хватит shareware — карту сцены мост грузит сам)
     $file = Join-Path $Runtime 'game_path.txt'
     $qg = $QuakeGame
@@ -358,6 +375,60 @@ if ($BuildQ1) {
     } else {
         Set-Content -Path $file -Value $qg -Encoding UTF8
         Ok "игра: $qg"
+    }
+    Ok "runtime: $Runtime"
+}
+
+# ================================================================================================
+foreach ($g in $Q3List) {
+    $Tree    = Join-Path $Museum $g.name
+    $Runtime = Join-Path $Root "runtime\$($g.name)"
+    $Out     = Join-Path $Tree 'build\Win32\Release'
+    $proj    = Join-Path $Root "hosts\$($g.name)\$($g.name)_idb.vcxproj"
+
+    Step "$($g.title): сборка"
+    Reset-Submodule $Tree
+    New-Item -ItemType Directory -Force $Out | Out-Null
+    $log = Join-Path $Out "build_$($g.name).log"
+    Info "$($g.name)_idb.exe (движок и рендер OpenGL Win32 + мост), лог: $log"
+    if ((Run $msbuild (@($proj, "/t:$target", "/p:IdbSrc=$(Join-Path $Tree $g.code)", "/p:IdbOut=$Out") + $common + @("/flp:LogFile=$log;Verbosity=normal"))) -ne 0) {
+        Fail "сборка $($g.title) не удалась. Пришли $log"
+    }
+    $exe = Join-Path $Out "$($g.name)_idb.exe"
+    if (-not (Test-Path $exe)) { Fail "после сборки нет $exe" }
+    Ok "$($g.name)_idb.exe"
+
+    Step "$($g.title): runtime"
+    $bin = Join-Path $Runtime 'bin'
+    New-Item -ItemType Directory -Force $bin | Out-Null
+    try {
+        Copy-Item $exe $bin -Force -ErrorAction Stop
+    } catch {
+        Fail ("хост $($g.title) ещё запущен (runtime\$($g.name)\bin занят): нажми Stop в панели idTech " +
+              "(Render > idTech) или закрой Blender и запусти сборку снова")
+    }
+    $pdb = Join-Path $Out "$($g.name)_idb.pdb"
+    if (Test-Path $pdb) { Copy-Item $pdb $bin -Force }
+    foreach ($d in @($g.dlls)) {
+        if (-not $d) { continue }
+        $dll = Join-Path $Out "$d.dll"
+        if (-not (Test-Path $dll)) { Fail "после сборки нет $dll" }
+        Copy-Item $dll $bin -Force
+        if (Test-Path (Join-Path $Out "$d.pdb")) { Copy-Item (Join-Path $Out "$d.pdb") $bin -Force }
+        Ok "$d.dll"
+    }
+    # промежуточные файлы сборки (obj) не нужны: место на диске
+    Remove-Item (Join-Path $Out 'intermediate') -Recurse -Force -ErrorAction SilentlyContinue
+    $file = Join-Path $Runtime 'game_path.txt'
+    $gg = $g.game
+    if (-not $gg -and (Test-Path $file)) { $gg = (Get-Content $file -Raw).Trim() }
+    if (-not $gg) {
+        Warn "каталог игры $($g.title) не задан — укажи его (запомнится) или в настройках аддона"
+    } elseif (-not (Test-Path (Join-Path $gg "$($g.dir)\$($g.marker)"))) {
+        Fail "в $gg\$($g.dir) нет $($g.marker) — нужен каталог игры $($g.title)"
+    } else {
+        Set-Content -Path $file -Value $gg -Encoding UTF8
+        Ok "игра: $gg"
     }
     Ok "runtime: $Runtime"
 }
@@ -378,4 +449,5 @@ if (-not $BuildBfg -and ($Exhibit -contains 'all' -or $Exhibit -contains 'doom3-
 if ($BuildD3)  { Info "Doom 3:  $(Join-Path $Root 'runtime\doom3\bin\DOOM3.exe')" }
 if ($BuildBfg) { Info "BFG:     $(Join-Path $Root 'runtime\doom3-bfg\bin\Doom3BFG.exe')" }
 if ($BuildQ1)  { Info "Quake:   $(Join-Path $Root 'runtime\quake\bin\quake_idb.exe')" }
+foreach ($g in $Q3List) { Info ("{0,-8} {1}" -f "$($g.name):", (Join-Path $Root "runtime\$($g.name)\bin\$($g.name)_idb.exe")) }
 Info 'Blender: установи runtime\idtech_bridge.zip, в настройках аддона «Хост Doom 3» = путь выше, движок рендера — idTech (museum).'

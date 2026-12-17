@@ -220,8 +220,46 @@ T = {
         "%d из %d треугольников, %d граней, %d листьев, %d текстур",
         "%d з %d трикутників, %d граней, %d листків, %d текстур"),
     "Quake (WinQuake, software)": ("Quake (WinQuake, программный)", "Quake (WinQuake, програмний)"),
-    "the map is rebuilt on F12 (whole scene)": ("карта пересобирается по F12 (вся сцена)",
-                                                "карта перебудовується за F12 (уся сцена)"),
+    "%d of %d triangles, %d surfaces, %d lightmaps": ("%d из %d треугольников, %d поверхностей, %d лайтмап",
+                                                      "%d з %d трикутників, %d поверхонь, %d лайтмап"),
+    "Quake III Arena (idTech 3)": ("Quake III Arena (idTech 3)", "Quake III Arena (idTech 3)"),
+    "Quake III Arena GPL source release (2005), OpenGL renderer; the scene becomes a BSP46 map with lightmaps, as q3map built them": (
+        "Исходники Quake III Arena под GPL (2005), рендер OpenGL; сцена становится картой BSP46 с лайтмапами, как "
+        "их строил q3map",
+        "Сирці Quake III Arena під GPL (2005), рендер OpenGL; сцена стає картою BSP46 з лайтмапами, як їх будував q3map"),
+    "Return to Castle Wolfenstein": ("Return to Castle Wolfenstein", "Return to Castle Wolfenstein"),
+    "RTCW single player GPL source release (2010), idTech 3 OpenGL renderer; the scene becomes a BSP47 map": (
+        "Исходники одиночной RTCW под GPL (2010), рендер OpenGL idTech 3; сцена становится картой BSP47",
+        "Сирці одиночної RTCW під GPL (2010), рендер OpenGL idTech 3; сцена стає картою BSP47"),
+    "Wolfenstein: Enemy Territory": ("Wolfenstein: Enemy Territory", "Wolfenstein: Enemy Territory"),
+    "Enemy Territory GPL source release (2010), idTech 3 OpenGL renderer; the scene becomes a BSP47 map": (
+        "Исходники Enemy Territory под GPL (2010), рендер OpenGL idTech 3; сцена становится картой BSP47",
+        "Сирці Enemy Territory під GPL (2010), рендер OpenGL idTech 3; сцена стає картою BSP47"),
+    "OpenGL": ("OpenGL", "OpenGL"),
+    "idTech 3: the OpenGL renderer of the game": ("idTech 3: рендер OpenGL игры", "idTech 3: рендер OpenGL гри"),
+    "Triangles (idTech 3)": ("Треугольники (idTech 3)", "Трикутники (idTech 3)"),
+    "At most this many triangles of the scene go to the map (q3map held 512K vertices and indexes, the renderer draws at most 65536 surfaces a frame): whole objects, the largest first": (
+        "Не больше стольких треугольников сцены попадает в карту (q3map держал 512K вершин и индексов, рендер рисует "
+        "не больше 65536 поверхностей за кадр): целые объекты, крупные первыми",
+        "Не більше стількох трикутників сцени потрапляє в карту (q3map тримав 512K вершин та індексів, рендер малює "
+        "не більше 65536 поверхонь за кадр): цілі об'єкти, великі першими"),
+    "Lightmap sample (idTech 3)": ("Шаг лайтмапы (idTech 3)", "Крок лайтмапи (idTech 3)"),
+    "Units per lightmap texel (q3map samplesize, 16 by default): less is sharper and slower": (
+        "Единиц на тексель лайтмапы (samplesize q3map, по умолчанию 16): меньше — чётче и медленнее",
+        "Одиниць на тексель лайтмапи (samplesize q3map, типово 16): менше — чіткіше й повільніше"),
+    "Quake III Arena game": ("Игра Quake III Arena", "Гра Quake III Arena"),
+    "Quake III Arena folder with baseq3/pak0.pk3. Empty: runtime/quake3/game_path.txt": (
+        "Каталог Quake III Arena с baseq3/pak0.pk3. Пусто: runtime/quake3/game_path.txt",
+        "Тека Quake III Arena з baseq3/pak0.pk3. Порожньо: runtime/quake3/game_path.txt"),
+    "RTCW game": ("Игра RTCW", "Гра RTCW"),
+    "Return to Castle Wolfenstein folder with Main/pak0.pk3 and uix86.dll. Empty: runtime/rtcw/game_path.txt": (
+        "Каталог Return to Castle Wolfenstein с Main/pak0.pk3 и uix86.dll. Пусто: runtime/rtcw/game_path.txt",
+        "Тека Return to Castle Wolfenstein з Main/pak0.pk3 та uix86.dll. Порожньо: runtime/rtcw/game_path.txt"),
+    "Enemy Territory game": ("Игра Enemy Territory", "Гра Enemy Territory"),
+    "Wolfenstein: Enemy Territory folder with etmain/pak0.pk3. Empty: runtime/et/game_path.txt": (
+        "Каталог Wolfenstein: Enemy Territory с etmain/pak0.pk3. Пусто: runtime/et/game_path.txt",
+        "Тека Wolfenstein: Enemy Territory з etmain/pak0.pk3. Порожньо: runtime/et/game_path.txt"),
+    "no %s/%s in the game folder: %s": ("нет %s/%s в каталоге игры: %s", "немає %s/%s у теці гри: %s"),
     "Quake host": ("Хост Quake", "Хост Quake"),
     "quake_idb.exe in runtime/quake/bin made by build.bat. Empty: next to the Doom 3 host": (
         "quake_idb.exe в runtime/quake/bin из build.bat. Пусто: рядом с хостом Doom 3",
@@ -273,6 +311,16 @@ T = {
         "Додатковий командний рядок рушія, наприклад +set r_multiSamples 4"),
     "Doom 3 (ARB, ARB2, NV10, NV20, R200)": ("Doom 3 (ARB, ARB2, NV10, NV20, R200)", "Doom 3 (ARB, ARB2, NV10, NV20, R200)"),
     "Doom 3 BFG Edition (GLSL)": ("Doom 3 BFG Edition (GLSL)", "Doom 3 BFG Edition (GLSL)"),
+    "idTech 3 (OpenGL)": ("idTech 3 (OpenGL)", "idTech 3 (OpenGL)"),
+    "Quake 2 (ref_gl)": ("Quake 2 (ref_gl)", "Quake 2 (ref_gl)"),
+    "Quake 2": ("Quake 2", "Quake 2"),
+    "Quake 2 GPL source release (2001), OpenGL refresh ref_gl; the scene becomes a BSP38 map with coloured lightmaps": (
+        "Исходники Quake 2 под GPL (2001), рендер OpenGL ref_gl; сцена становится картой BSP38 с цветными лайтмапами",
+        "Сирці Quake 2 під GPL (2001), рендер OpenGL ref_gl; сцена стає картою BSP38 з кольоровими лайтмапами"),
+    "Quake 2 game": ("Игра Quake 2", "Гра Quake 2"),
+    "Quake 2 folder with baseq2/pak0.pak (the full game: textures of the palette). Empty: runtime/quake2/game_path.txt": (
+        "Каталог Quake 2 с baseq2/pak0.pak (полная игра: палитра текстур). Пусто: runtime/quake2/game_path.txt",
+        "Тека Quake 2 з baseq2/pak0.pak (повна гра: палітра текстур). Порожньо: runtime/quake2/game_path.txt"),
     "Current: %s": ("Сейчас: %s", "Зараз: %s"),
 
     # панель и операторы

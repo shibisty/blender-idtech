@@ -2,18 +2,27 @@
 
 *[English version](README.md)*
 
-Blender отдаёт сцену (камеру, меши, материалы, лампы) внешнему процессу с **оригинальным** движком idTech 4 и
-показывает кадр, нарисованный настоящим рендером игры, во вьюпорте и по **Render → Render Image (F12)**. Каждый
-экспонат — свой хост; код рендеров не меняется. Устроено так же, как [blender-xray](../blender-xray) (музей X-Ray):
+Blender отдаёт сцену (камеру, меши, материалы, лампы) внешнему процессу с **оригинальным** движком id Software
+(от Quake до Doom 3 BFG) и показывает кадр, нарисованный настоящим рендером игры, во вьюпорте и по
+**Render → Render Image (F12)**. Каждый экспонат — свой хост; код рендера и движка не меняется: только совместимость
+сборки с VS2022+, мост подключается снаружи. Устроено так же, как [blender-xray](../blender-xray) (музей X-Ray):
 тот же транспорт, та же схема сборки и аддона.
 
-Протокол: [doc/protocol.md](doc/protocol.md). Этапы музея (и что дальше: dhewm3, RBDOOM-3-BFG, Quake III, Quake 2):
-[doc/museum.md](doc/museum.md). Что умеет каждый экспонат, от Quake до BFG: [doc/support.md](doc/support.md).
+Протокол: [doc/protocol.md](doc/protocol.md). Этапы музея: [doc/museum.md](doc/museum.md). Что умеет каждый
+экспонат, от Quake до BFG: [doc/support.md](doc/support.md). Примеры кадров: `_example/` (Git LFS).
 
-| Экспонат | Рендеры | Хост | Состояние |
+| Экспонат | Рендер | Хост | Состояние (17.12) |
 |---|---|---|---|
-| Doom 3, GPL (`id-Software/DOOM-3` @ `a9c49da`, код 1.3.1), сборка VS2022+ | бэкенды `r_renderer`: ARB, ARB2, NV10, NV20, R200 — переключаются на лету | `hosts/doom3` (`gamex86.dll` вместо игры) | код написан, синтаксис проверен по заголовкам дерева; первая сборка — у пользователя |
-| Doom 3 BFG Edition, GPL (`id-Software/DOOM-3-BFG` @ `1caba19`) | GLSL | `hosts/doom3-bfg` (файл в копии проекта exe) | то же |
+| Doom 3, GPL (`DOOM-3` @ `a9c49da`, код 1.3.1) | бэкенды `r_renderer`: ARB, ARB2, NV10, NV20, R200 — переключаются на лету | `hosts/doom3` (`gamex86.dll` вместо игры) | работает; сцена Bistro не помещается в буферы движка |
+| Doom 3 BFG Edition, GPL (`DOOM-3-BFG` @ `1caba19`) | GLSL | `hosts/doom3-bfg` (файл в копии проекта exe) | работает на сценах размером с комнату; Bistro не помещается в бюджет геометрии 64 МБ |
+| Quake (`Quake` @ `bf4ac42`, WinQuake) | программный, палитра 256 | `hosts/quake` (`sys_idb.c`, `vid_idb.c` вместо платформы Win32) | работает с пределами 1996 года как есть: простые сцены (8192 листа, ~30 тыс. треугольников) |
+| Quake 2 (`Quake-2` @ `372afde`, 3.21) | `ref_gl.dll`, цветные лайтмапы | `hosts/quake2` (подмена имён в `sys_win.c`, `vid_dll.c`) | работает |
+| Quake III Arena (`Quake-III-Arena` @ `dbe4ddb`, 1.32) | OpenGL, лайтмапы, шейдеры | `hosts/quake3` (подмена имён в `win_main.c`, `win_glimp.c`) | работает |
+| Return to Castle Wolfenstein, одиночная (`RTCW-SP` @ `70951bc`) | OpenGL (idTech 3) | `hosts/rtcw` | работает |
+| Wolfenstein: Enemy Territory (`Enemy-Territory` @ `40342a9`, 2.60b) | OpenGL (idTech 3) | `hosts/et` | собирается; F12 не проверен — данных игры нет |
+
+Экспонаты-карты (Quake, Quake 2, idTech 3) получают сцену картой, которую строит аддон (BSP29, BSP38, BSP46/47),
+со светом, запечённым аддоном в лайтмапы, — как это делали инструменты карт игры.
 
 ## Что умеет аддон
 
@@ -35,13 +44,18 @@ Blender отдаёт сцену (камеру, меши, материалы, л�
 
 ```
 addon/idtech_bridge/   расширение Blender 4.2+ (RenderEngine "idTech (museum)")
-hosts/common/          мост: протокол (TCP, JSON, кадр в общей памяти) и idb_bridge.cpp — общий для Doom 3 и BFG
+hosts/common/          мост: протокол (TCP, JSON, кадр в общей памяти); idb_bridge.cpp — Doom 3 и BFG,
+                       idb_map_bridge.cpp + idb_map.h — экспонаты-карты (Quake 2, idTech 3)
 hosts/doom3/           gamex86.dll (idbGame), compat\ (DxErr.h, пустая DxErr.lib, настройки сборки), patches\
 hosts/doom3-bfg/       idb_bfg.cpp (добавляется в копию проекта Doom3BFG.exe), compat\, patches\
+hosts/quake/           quake_idb.vcxproj, платформа без окна (sys_idb.c, vid_idb.c), мост, patches\0001 (C-путь без asm)
+hosts/quake2/          quake2_idb.vcxproj, ref_gl_idb.vcxproj, мост idb_q2_glue.c
+hosts/quake3/, rtcw/, et/  проекты idTech 3; мост — hosts\quake3\idb_q3_glue.c (общий)
 build.bat, build.ps1   проверка окружения, исходники, сборка, runtime одной командой
 test.bat, test.ps1     тесты аддона (модульные и в Blender)
 tests/                 тесты
 tools/fake_host.py     хост без движка (небо и сетка пола по камере): проверка аддона и тесты
+tools/f12.py           F12 без интерфейса: blender -b --python tools\f12.py -- --profile quake2 --scene room --out кадр.png
 museum/                исходники экспонатов — подмодули git (id-Software)
 runtime/               собранные хосты (не в репозитории)
 doc/                   протокол, этапы музея
@@ -65,25 +79,23 @@ doc/                   протокол, этапы музея
 1. Нужно: git, Visual Studio 2022 или новее с C++ для Win32 (берётся v143, без него — самый новый набор, у VS 2026 —
    v145). Для Doom 3 — компонент **MFC** (DOOM3.exe GPL собирается вместе с редакторами). Для BFG —
    **DirectX SDK June 2010** (XAudio2 2.7, переменная `DXSDK_DIR`).
-2. Игра: Doom 3 (патч 1.3.1, `base\pak000.pk4`…) и/или Doom 3 BFG Edition (`base\*.resources`) — данные не
-   копируются, движок читает их из папки игры.
+2. Игры — данные не копируются, движок читает их из папки игры: Doom 3 (патч 1.3.1, `base\pak000.pk4`…), Doom 3 BFG
+   (`base\*.resources`), Quake (`id1\pak0.pak`), Quake 2 (`baseq2\pak0.pak`), Quake III Arena (`baseq3`),
+   RTCW (`Main`), Enemy Territory (`etmain`).
 3. `git clone --recursive <этот репозиторий>`, затем
-   `build.bat -Doom3Game "C:\Games\Doom 3" -BfgGame "C:\...\DOOM 3 BFG Edition"` (пути запоминаются в
-   `runtime\<экспонат>\game_path.txt`). Если рядом есть клоны id-Software (`C:\OSPanel6\home\idtech\DOOM-3`,
-   `\DOOM-3-BFG`), подмодули берутся из них (`-Sources`).
-4. Установи `runtime\idtech_bridge.zip`. В настройках аддона «Хост Doom 3» = `runtime\doom3\bin\DOOM3.exe`
-   (хост BFG найдётся рядом). Движок рендера **idTech (museum)**, F12.
+   `build.bat -Doom3Game "C:\Games\Doom 3" -Q2Game "C:\...\Quake 2" -Q3Game ... -RtcwGame ... -EtGame ...`
+   (пути запоминаются в `runtime\<экспонат>\game_path.txt`; `-Exhibit quake2,quake3` — только эти). Если рядом есть
+   клоны id-Software, подмодули берутся из них (`-Sources`, по умолчанию `C:\OSPanel6\home\references\idtech`).
+4. Установи `runtime\idtech_bridge.zip`. Движок рендера **idTech (museum)**, экспонат — в панели idTech, F12.
+   Каталоги игр — в настройках аддона (пусто — `game_path.txt`).
 
-Журналы: `runtime\<экспонат>\home\idb_addon.log` (аддон) и `runtime\<экспонат>\home\base\qconsole.log` (движок,
-`logFile 2`). Если кадр Doom 3 чёрный — в настройках аддона «Чтение кадра» = «Задний буфер».
+Журналы: `runtime\<экспонат>\home\idb_addon.log` (аддон) и `qconsole.log` движка в `runtime\<экспонат>\home`
+(`base\`, `baseq2\`, `baseq3\`…). Если кадр Doom 3 чёрный — в настройках аддона «Чтение кадра» = «Задний буфер».
 
 ## Тесты
 
 `test.bat` — все тесты аддона в Blender (ищется в Program Files\Blender Foundation или в PATH;
 `test.bat -Blender "D:\Blender 5.1\blender.exe"`). Без Blender `test.bat -Python python` — только модульные (нужен
-numpy). Сейчас: 42 модульных + 15 в Blender (проверено с модулем `bpy` 5.1.2).
+numpy). Сейчас: 69 модульных + 21 в Blender (Blender 5.1). Кадр каждого экспоната на тестовой комнате — `tools\f12.py` (примеры в `_example`).
 
-C++ моста проверен `clang -fsyntax-only` по заголовкам обоих деревьев (MinGW-заголовки Windows); сборка MSVC и
-запуск с игрой — первым запуском `build.bat`.
-
-Лицензия: GPL-3.0-or-later (как исходники Doom 3 / BFG). Данные игр не входят и не распространяются.
+Лицензия: GPL-3.0-or-later (как исходники id Software). Данные игр не входят и не распространяются.

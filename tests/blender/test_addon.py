@@ -52,7 +52,7 @@ class AddonTest(unittest.TestCase):
         scene.idb.stage, scene.idb.map = "MAP", "game/mars_city1"
         cfg = engine.build_config_for(scene, p)
         self.assertEqual((cfg.map, cfg.readback, cfg.port), ("game/mars_city1", 1, 47555))
-        self.assertEqual(cfg.home, os.path.join(os.sep, "r", "doom3", "home"))
+        self.assertEqual(cfg.home, os.path.abspath(os.path.join(os.sep, "r", "doom3", "home")))   # Windows: с диском
         scene.idb.stage = "SCENE"
         self.assertEqual(engine.build_config_for(scene, p).map, "")
         scene.idb.profile = "doom3-bfg"                 # рендер другого экспоната -> его рендер по умолчанию

@@ -8,7 +8,7 @@ import gpu
 import numpy as np
 from gpu_extras.presets import draw_texture_2d
 
-from . import client, coords, i18n, prefs, props, quake_sync, scene_sync
+from . import client, coords, i18n, prefs, props, q3_sync, quake_sync, scene_sync
 from . import session as session_mod
 from .session import HostConfig, Session
 
@@ -90,8 +90,11 @@ def session_for(cfg, start=True):
         log("аддон %s: запуск %s (%s), рендер %s, карта %r, игра %s" % (
             ADDON_VERSION, cfg.exe, cfg.profile, cfg.renderer, cfg.map, cfg.game_root))
         if cfg.profile == "quake":
-            _sync = quake_sync.QuakeSync(cfg.home, cfg.game_root,
-                                         tool=os.path.join(os.path.dirname(cfg.exe), "idb_qbsp.exe") if cfg.exe else "")
+            _sync = quake_sync.QuakeSync(cfg.home, cfg.game_root)
+        elif cfg.profile == "quake2":
+            _sync = quake_sync.Q2Sync(cfg.home, cfg.game_root)
+        elif cfg.profile in session_mod.IDTECH3:
+            _sync = q3_sync.Q3Sync(cfg.home, cfg.profile)
         else:
             _sync = scene_sync.SceneSync(cfg.home)
         if cfg.profile == "doom3-bfg":
@@ -172,6 +175,16 @@ def _configure_sync(scene):
         _sync.sky_samples = int(s.quake_sky_samples)
         _sync.exposure = float(s.quake_exposure)
         return
+    if isinstance(_sync, q3_sync.Q3Sync):
+        _sync.tri_budget = int(s.q3_tri_budget)
+        _sync.sample = float(s.q3_sample)
+        _sync.sun_scale = float(s.sun_scale)
+        _sync.lamp_scale = float(s.quake_light_scale)
+        _sync.world_ambient = float(s.world_ambient) if s.use_world_ambient else 0.0
+        _sync.sky = float(s.quake_sky)
+        _sync.sky_samples = int(s.quake_sky_samples)
+        _sync.exposure = float(s.quake_exposure)
+        return
     _sync.flip_normal_y = bool(s.flip_normal_y)
     _sync.world_ambient = float(s.world_ambient) if s.use_world_ambient else 0.0
     _sync.sun_scale = float(s.sun_scale)
@@ -225,27 +238,22 @@ def sync_scene(depsgraph, force=False):
     if not (force or _sync_dirty):
         return False
     scene = depsgraph.scene
-    if isinstance(_sync, quake_sync.QuakeSync):
-        # Quake: сцена — карта; новая карта только если сцена поменялась (хэш в QuakeSync)
+    if isinstance(_sync, (quake_sync.QuakeSync, q3_sync.Q3Sync)):
+        # Quake, idTech 3: сцена — карта; новая карта только если сцена поменялась (хэш в QuakeSync / Q3Sync)
         _configure_sync(scene)
-        _sync.big = int(sess.info.get("max_leafs", 8192)) > 8192   # хост с правкой 0002 — большие карты
-        _sync.bsp2 = bool(sess.info.get("bsp2")) and int(sess.info.get("bits", 32)) == 64     # правка 0003, x64
         _sync_dirty = False
         _dirty_full = _dirty_other = False
         _dirty_geom.clear()
         try:
-            if _sync.bsp2 and not force and _sync.last_hash is not None and sess.loaded_map is not None:
-                # вся сцена (x64, BSP2): карта собирается минуты — во вьюпорте остаётся прежняя, новая — по F12
-                _sync.message = "the map is rebuilt on F12 (whole scene)"
-                return False
             changed = _sync.build(depsgraph, log=log)
             _sync.message = ""
         except Exception as e:    # noqa: BLE001
             _sync.message = str(e)
-            log("quake: карта не собрана: %s" % e)
+            log("%s: карта не собрана: %s" % (sess.cfg.profile, e))
             raise
         if changed or sess.loaded_map is None:
-            sess.load_map_now(session_mod.QUAKE_MAP)
+            extra = {"clear": list(_sync.clear)} if hasattr(_sync, "clear") else {}
+            sess.load_map_now(session_mod.QUAKE_MAP, **extra)
         return True
     units_before = _sync.units
     _configure_sync(scene)
@@ -347,7 +355,7 @@ class IDB_RenderEngine(bpy.types.RenderEngine):
             self.report({"ERROR"}, i18n.tr("idTech: %s", i18n.err(e)))
             return
         log("F12: экспонат %s, рендер %s, карта %r, состояние %s" % (cfg.profile, cfg.renderer, cfg.map, sess.state))
-        while not (sess.state == Session.READY and (sess.loaded_map == cfg.map or cfg.profile == "quake")) and \
+        while not (sess.state == Session.READY and (sess.loaded_map == cfg.map or cfg.profile in session_mod.MAP_EXHIBITS)) and \
                 sess.state not in (Session.ERROR, Session.STOPPED):
             if self.test_break():
                 return
@@ -386,8 +394,9 @@ class IDB_RenderEngine(bpy.types.RenderEngine):
             self.report({"ERROR"}, i18n.tr("idTech: %s", i18n.err(e)))
             return
         px = np.frombuffer(data, np.float32)
-        if (fw, fh) != (w, h) and cfg.profile == "quake":
-            # программный рендер Quake — до 1280x1024 (MAXWIDTH/MAXHEIGHT): увеличить пикселями, как в игре
+        if (fw, fh) != (w, h) and cfg.profile in session_mod.MAP_EXHIBITS:
+            # программный рендер Quake — до 1280x1024 (MAXWIDTH/MAXHEIGHT), idTech 3 — до размера окна:
+            # увеличить пикселями, как в игре
             ys = (np.arange(h) * fh // h).clip(0, fh - 1)
             xs = (np.arange(w) * fw // w).clip(0, fw - 1)
             px = px.reshape(fh, fw, 4)[ys][:, xs].reshape(-1)

@@ -4,9 +4,13 @@ runtime\\quake\\home\\id1\\maps\\idb_scene.bsp -> хост загружает е
 В Quake сцена — это карта: геометрия и свет запекаются (qbsp + light.exe), поэтому любая правка сцены (кроме
 камеры) — новая карта. Сборка идёт, только если что-то поменялось (хэш треугольников, материалов и ламп).
 
-Бюджет: у Quake 1996 года карта — тысячи граней; лимиты движка (листьев <= 8192, вершин и граней <= 65535)
-требуют упрощать сцену (кластеризация вершин idtech_formats.cluster, одна сетка на всю сцену) до «бюджета
-треугольников»; если дерево всё равно не влезает — бюджет уменьшается и сборка повторяется.
+Бюджет: у Quake 1996 года карта — тысячи граней; рендер и загрузчик экспоната — оригинальные, с их лимитами
+(листьев <= 8192, граней <= 32767, вершин <= 65535). Сложная сцена (Bistro) в них не помещается: в карту идут целые
+объекты, пока помещаются (самые крупные по площади), до «бюджета треугольников»; если дерево всё равно не влезает —
+бюджет уменьшается и сборка повторяется. Экспонату дают простые сцены: комната, улица из десятков объектов.
+
+Quake 2 (Q2Sync) — то же самое в формате BSP38: карта в runtime\\quake2\\home\\baseq2\\maps, текстуры .wal (палитра
+pics/colormap.pcx игры) в baseq2\\textures\\idb, свет цветной; пределы ref_gl больше (65535 листьев и граней).
 """
 import hashlib
 import math
@@ -38,7 +42,9 @@ def read_palette(game):
 
 
 class QuakeSync:
-    def __init__(self, home, game, units=coords.UNITS_PER_METER, tool=""):
+    GAME = "quake"
+
+    def __init__(self, home, game, units=coords.UNITS_PER_METER):
         self.home = home
         self.game = game
         self.units = float(units)
@@ -60,9 +66,6 @@ class QuakeSync:
         self.sent_verts = 0
         self._img_cache = {}
         self._env_mean = {}
-        self.big = False                # хост с правкой 0002 (hello: max_leafs > 8192) — карты больше
-        self.tool = tool                # idb_qbsp.exe рядом с хостом x64: карта всей сцены на C
-        self.bsp2 = False               # хост x64 с правкой 0003 (hello: bsp2, bits 64) — карта любого размера
         self.bounce = 0.25
         self.sky = 0.35                 # свет неба, доля солнца
         self.sky_samples = 12
@@ -130,7 +133,7 @@ class QuakeSync:
                         peak = max(float(L.color[0]), float(L.color[1]), float(L.color[2]))
                         sun = quake_bsp.Light("sun", direction=tuple(d),
                                               value=min(255.0, 128.0 * LIGHT_SCALE * k * peak * self.exposure),
-                                              shadows=bool(L.use_shadow))
+                                              shadows=bool(L.use_shadow), color=_tint(L.color))
                     continue
                 if L.type not in ("POINT", "SPOT", "AREA"):
                     continue
@@ -139,7 +142,7 @@ class QuakeSync:
                 rng = (float(L.cutoff_distance) if getattr(L, "use_custom_distance", False)
                        else 4.0 * math.sqrt(max(energy, 1.0) / 100.0)) * u * self.lamp_scale
                 lt = quake_bsp.Light("point", origin=tuple(coords.vec(mw.translation, u)), light=rng,
-                                     shadows=bool(L.use_shadow))
+                                     shadows=bool(L.use_shadow), color=_tint(L.color))
                 if L.type == "SPOT":
                     d = (mw.to_3x3().normalized() @ mathutils.Vector((0, 0, -1))).normalized()
                     lt.kind, lt.direction = "spot", tuple(d)
@@ -214,7 +217,8 @@ class QuakeSync:
                 # напротив солнца по горизонтали, без теней
                 d = sun.direction
                 b = (-d[0], -d[1], abs(d[2]) + 0.25)
-                lights.append(quake_bsp.Light("sun", direction=b, value=sun.value * self.bounce, shadows=False))
+                lights.append(quake_bsp.Light("sun", direction=b, value=sun.value * self.bounce, shadows=False,
+                                              color=sun.color))
         if self.sky > 0.0:
             # свет неба: доля видимого неба над точкой, с тенями (поздние утилиты Quake: sunlight2/dirt; у light.exe
             # id не было) — в долях солнца, без солнца — от «текстуры как есть»
@@ -264,7 +268,7 @@ class QuakeSync:
                 h.update(hashlib.sha1(np.ascontiguousarray(m.rgb).tobytes()).digest())
         for L in lights:
             h.update(repr(sorted(vars(L).items())).encode())
-        h.update(repr((round(ambient, 3), self.tri_budget, self.density, self.big, self.bsp2, self.sky,
+        h.update(repr((round(ambient, 3), self.tri_budget, self.density, self.sky,
                        self.sky_samples, self.exposure)).encode())
         return h.hexdigest()
 
@@ -363,7 +367,7 @@ class QuakeSync:
         with self.lock:
             t0 = time.perf_counter()
             if self.palette is None:
-                self.palette = read_palette(self.game)
+                self.palette = self._read_palette()
             objs, mats, lights, ambient, cam = self._collect(depsgraph)
             hsh = self._hash(objs, mats, lights, ambient)
             if hsh == self.last_hash and os.path.isfile(self.map_path()):
@@ -371,10 +375,8 @@ class QuakeSync:
             if not objs:
                 raise quake_bsp.BspError("the scene has no geometry")
             total = sum(len(o[2]) for o in objs)
-            if self.bsp2 and self.tool and os.path.isfile(self.tool):
-                return self._build_native(objs, mats, lights, ambient, cam, hsh, total, t0, log)
             # листьев BSP ~3 на плоскость, а движок держит 8192 (буфер видимости): бюджет — плоскости
-            lim = quake_bsp.Limits(self.big, self.bsp2)
+            lim = self._limits()
             plane_budget = int(lim.leafs * 0.85 / quake_bsp.LEAFS_PER_PLANE)
             tri_cap = self.tri_budget
             face_budget = lim.faces * 0.8                  # оценка уже с разрезами; лишнее — повтор с меньшим
@@ -383,8 +385,8 @@ class QuakeSync:
             for attempt in range(6):
                 simple, np_ = self._select(objs, plane_budget, tri_cap, info, face_budget)
                 if not simple:
-                    raise quake_bsp.BspError("no object fits the Quake map limits")
-                log("quake: объектов %d из %d, плоскостей %d (бюджет %d), треугольников %d" % (
+                    raise quake_bsp.BspError("no object fits the %s map limits" % self.GAME)
+                log(self.GAME + ": объектов %d из %d, плоскостей %d (бюджет %d), треугольников %d" % (
                     len(simple), len(objs), np_, plane_budget, sum(len(o[2]) for o in simple)))
                 tris = np.concatenate([o[0] for o in simple])
                 uvs = np.concatenate([o[1] for o in simple])
@@ -395,7 +397,7 @@ class QuakeSync:
                 try:
                     b = quake_bsp.build(tris, uvs, tm, mats, self.palette, lights=lights, ambient=ambient,
                                         two_sided=two, density=self.density, tracer=tracer, player_start=cam,
-                                        log=log, limits=lim)
+                                        log=log, limits=lim, game=self.GAME)
                     break
                 except quake_bsp.BspError as e:
                     last = e
@@ -408,11 +410,17 @@ class QuakeSync:
                         face_budget *= k
                     else:
                         tri_cap = int(min(tri_cap, len(tris)) * k)
-                    log("quake: %s — плоскостей %d, треугольников до %d" % (e, plane_budget, tri_cap))
+                    log(self.GAME + ": %s — плоскостей %d, треугольников до %d" % (e, plane_budget, tri_cap))
                     target = tri_cap
             else:
                 raise last
-            quake_bsp.check(b.data, lim)                 # то, на чём движок остановится Sys_Error, — здесь, с понятной ошибкой
+            # то, на чём движок остановится Sys_Error, — здесь, с понятной ошибкой
+            (quake_bsp.check2 if self.GAME == "quake2" else quake_bsp.check)(b.data, lim)
+            for name, data in b.textures.items():        # Quake 2: картинки .wal рядом с картой
+                tp = os.path.join(os.path.dirname(os.path.dirname(self.map_path())), *name.split("/"))
+                os.makedirs(os.path.dirname(tp), exist_ok=True)
+                with open(tp, "wb") as f:
+                    f.write(data)
             path = self.map_path()
             os.makedirs(os.path.dirname(path), exist_ok=True)
             tmp = path + ".tmp"
@@ -422,31 +430,61 @@ class QuakeSync:
             self.last_hash = hsh
             self.stats = dict(b.stats, source_triangles=total, budget=tri_cap, plane_budget=plane_budget)
             self.budget_cut = (0, 0, 1 if len(tris) < total else 0)
-            log("quake: карта %s: %s, %.1f с" % (path, self.stats, time.perf_counter() - t0))
+            log(self.GAME + ": карта %s: %s, %.1f с" % (path, self.stats, time.perf_counter() - t0))
             return True
 
-    def _build_native(self, objs, mats, lights, ambient, cam, hsh, total, t0, log):
-        """Вся сцена, без отбора: хост x64 с правкой 0003 (BSP2) и idb_qbsp на C."""
-        tris = np.concatenate([o[0] for o in objs])
-        uvs = np.concatenate([o[1] for o in objs])
-        tm = np.concatenate([o[2] for o in objs])
-        two = np.concatenate([o[3] for o in objs])
-        if len(tris) > self.tri_budget:
-            log("quake: вся сцена — %d треугольников (предел «Triangles» %d не действует для BSP2)" % (
-                len(tris), self.tri_budget))
-        b = quake_bsp.build_native(self.tool, self.home, tris, uvs, tm, mats, self.palette, lights=lights,
-                                   ambient=ambient, two_sided=two, density=self.density, player_start=cam, log=log)
-        path = self.map_path()
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + ".tmp"
-        with open(tmp, "wb") as f:
-            f.write(b.data)
-        os.replace(tmp, path)
-        self.last_hash = hsh
-        self.stats = dict(b.stats, source_triangles=total)
-        self.budget_cut = (0, 0, 0)
-        log("quake: карта %s: %s, %.1f с" % (path, self.stats, time.perf_counter() - t0))
-        return True
+    def _read_palette(self):
+        return read_palette(self.game)
+
+    def _limits(self):
+        return quake_bsp.Limits()
+
+
+class Q2Sync(QuakeSync):
+    """Сцена -> карта Quake 2 (BSP38) для ref_gl: то же дерево и свет, что у Quake, цвет ламп, текстуры .wal."""
+    GAME = "quake2"
+
+    def __init__(self, home, game, units=coords.UNITS_PER_METER):
+        super().__init__(home, game, units)
+        self.tri_budget = 60000
+        self.density = 1.0
+
+        self.clear = (0.0, 0.0, 0.0)    # фон кадра (sRGB): цвет мира
+
+    def map_path(self):
+        return os.path.join(self.home, "baseq2", "maps", QUAKE_MAP + ".bsp")
+
+    def build(self, depsgraph, log=print):
+        w = depsgraph.scene.world
+        c = tuple(w.color) if w is not None else (0.0, 0.0, 0.0)
+        if w is not None and w.use_nodes and w.node_tree:
+            bg = next((n for n in w.node_tree.nodes if n.type == "BACKGROUND"), None)
+            ci = bg.inputs.get("Color") if bg is not None else None
+            if ci is not None and not ci.is_linked:
+                c = tuple(ci.default_value[:3])
+        self.clear = tuple(min(1.0, max(0.0, x)) ** (1 / 2.2) for x in c[:3])
+        return super().build(depsgraph, log)
+
+    def _read_palette(self):
+        """pics/colormap.pcx из PAK Quake 2 (baseq2/pak*.pak игры)."""
+        d = os.path.join(self.game or "", "baseq2")
+        paks = sorted(f for f in os.listdir(d) if f.lower().startswith("pak") and f.lower().endswith(".pak")) \
+            if os.path.isdir(d) else []
+        for name in paks:
+            pal = quake_bsp.read_pcx_palette(quake_bsp.read_pak(os.path.join(d, name), "pics/colormap.pcx"))
+            if pal is not None:
+                return pal
+        raise quake_bsp.BspError("no pics/colormap.pcx in the Quake 2 paks of %s" % (self.game or "-"))
+
+    def _limits(self):
+        return quake_bsp.Limits2()
+
+
+def _tint(c):
+    """Цвет лампы с самым ярким каналом 1 (яркость — в силе света)."""
+    c = [max(0.0, float(x)) for x in c[:3]]
+    m = max(c) or 1.0
+    return tuple(x / m for x in c)
 
 
 def _bvh_tracer(objs):

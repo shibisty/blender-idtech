@@ -13,11 +13,7 @@
 #include <errno.h>
 #include "idb_quake.h"
 
-#if defined(_WIN64)
-#define IDB_DEFAULT_HEAP	(1024 * 1024 * 1024)	/* x64: the renderer's surfaces and edges of large maps */
-#else
 #define IDB_DEFAULT_HEAP	(256 * 1024 * 1024)
-#endif
 #define IDB_MIN_HEAP		(16 * 1024 * 1024)
 
 qboolean	isDedicated = false;

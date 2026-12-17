@@ -32,8 +32,8 @@ IMAGE_CVARS = set(MAX_TEXTURES_D3) | {"image_highQualityCompression"}
 class IDB_SceneSettings(bpy.types.PropertyGroup):
     def cvars(self):
         """Консольные переменные экспоната: имя -> строка (только те, что есть у движка)."""
-        if self.profile == "quake":
-            return {}                                           # графика Quake — в самой карте (quake_sync)
+        if self.profile in ("quake", "quake2", "quake3", "rtcw", "et"):
+            return {}                                           # графика Quake и idTech 3 — в самой карте
         c = {"r_skipSpecular": int(self.r_skipSpecular), "r_skipBump": int(self.r_skipBump),
              "r_skipAmbient": int(self.r_skipAmbient), "r_multiSamples": int(self.r_multiSamples)}
         if self.r_lightScale > 0.0:
@@ -52,7 +52,15 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
         items=[("doom3", "Doom 3 (idTech 4)", "Doom 3 GPL source release (2011), OpenGL back ends ARB, ARB2, NV10, NV20, R200"),
                ("doom3-bfg", "Doom 3 BFG Edition", "Doom 3 BFG Edition GPL source release (2012), GLSL renderer"),
                ("quake", "Quake", "WinQuake GPL source release (1999), software renderer; the scene becomes a BSP map "
-                                  "with baked lightmaps")],
+                                  "with baked lightmaps"),
+               ("quake2", "Quake 2", "Quake 2 GPL source release (2001), OpenGL refresh ref_gl; the scene becomes a BSP38 "
+                                     "map with coloured lightmaps"),
+               ("quake3", "Quake III Arena (idTech 3)", "Quake III Arena GPL source release (2005), OpenGL renderer; the "
+                                                        "scene becomes a BSP46 map with lightmaps, as q3map built them"),
+               ("rtcw", "Return to Castle Wolfenstein", "RTCW single player GPL source release (2010), idTech 3 OpenGL "
+                                                        "renderer; the scene becomes a BSP47 map"),
+               ("et", "Wolfenstein: Enemy Territory", "Enemy Territory GPL source release (2010), idTech 3 OpenGL "
+                                                      "renderer; the scene becomes a BSP47 map")],
         default="doom3", update=_on_change)
     renderer: EnumProperty(
         name="Renderer",
@@ -63,7 +71,8 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
                ("nv20", "NV20", "NVIDIA register combiners + vertex programs, GeForce 3/4 Ti"),
                ("r200", "R200", "ATI_fragment_shader, Radeon 8500/9000"),
                ("glsl", "GLSL", "Doom 3 BFG: GLSL interaction shaders"),
-               ("software", "Software", "Quake: the 8-bit software renderer of WinQuake")],
+               ("software", "Software", "Quake: the 8-bit software renderer of WinQuake"),
+               ("gl", "OpenGL", "idTech 3: the OpenGL renderer of the game")],
         default="best", update=_on_change)
     stage: EnumProperty(
         name="Scene",
@@ -170,6 +179,15 @@ class IDB_SceneSettings(bpy.types.PropertyGroup):
         description=("Multiplier of the light value of point/spot lights (light.exe: radius and brightness at once); "
                      "1 = the radius of the Doom 3 exhibit (4 m per 100 W)"),
         default=1.0, min=0.05, max=10.0, update=_on_change)
+    q3_tri_budget: IntProperty(
+        name="Triangles (idTech 3)",
+        description=("At most this many triangles of the scene go to the map (q3map held 512K vertices and indexes, the "
+                     "renderer draws at most 65536 surfaces a frame): whole objects, the largest first"),
+        default=200000, min=1000, max=2000000, update=_on_change)
+    q3_sample: FloatProperty(
+        name="Lightmap sample (idTech 3)",
+        description="Units per lightmap texel (q3map samplesize, 16 by default): less is sharper and slower",
+        default=16.0, min=2.0, max=128.0, update=_on_change)
     settle_final: IntProperty(name="Frames (F12)", description="Frames rendered before the capture", default=2, min=1, max=60)
 
 

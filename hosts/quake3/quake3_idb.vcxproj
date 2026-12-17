@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  IDB bridge for Quake III Arena (GPL release 2005, code 1.32): quake3_idb.exe, the game's engine and OpenGL renderer
+  in one exe, as quake3.vcproj builds it (renderer, botlib and jpeg-6 are linked in instead of separate libraries).
+  Engine sources: museum\quake3\code, unchanged. The bridge comes in through two names replaced when win32\win_main.c
+  is compiled (Com_Frame -> idb_com_frame, Sys_Error -> idb_win_Sys_Error) and its own files:
+    idb_q3_glue.c                 (engine side: idb_pump command, map loading, frame, Sys_Error)
+    ..\common\idb_map_bridge.cpp  (protocol, hosts\common)
+  game, cgame and ui stay QVMs of the game's paks (the bridge needs none of them to draw a map).
+  Properties passed by build.ps1:
+    IdbSrc  - museum\quake3\code
+    IdbOut  - output folder
+-->
+<Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{7B3C5D2E-9A41-4C6F-B8E2-3D5A7F9C1E42}</ProjectGuid>
+    <RootNamespace>quake3_idb</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <IdbSrc Condition="'$(IdbSrc)' == ''">$(MSBuildThisFileDirectory)..\..\museum\quake3\code</IdbSrc>
+    <IdbSrcDir>$([MSBuild]::EnsureTrailingSlash('$(IdbSrc)'))</IdbSrcDir>
+    <IdbOut Condition="'$(IdbOut)' == ''">$(IdbSrcDir)..\build\Win32\Release\</IdbOut>
+    <IdbOutDir>$([MSBuild]::EnsureTrailingSlash('$(IdbOut)'))</IdbOutDir>
+    <OutDir>$(IdbOutDir)</OutDir>
+    <IntDir>$(IdbOutDir)intermediate\</IntDir>
+    <TargetName>quake3_idb</TargetName>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(IdbSrcDir);$(IdbSrcDir)win32;$(MSBuildThisFileDirectory)..\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_WIN32;WIN32;NDEBUG;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_DEPRECATE;_WINSOCK_DEPRECATED_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization>MaxSpeed</Optimization>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>Level1</WarningLevel>
+      <DisableSpecificWarnings>4018;4244;4305;4996;4133;4047;4024;4113;4090;4101;4146;4267;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <FloatingPointModel>Fast</FloatingPointModel>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>winmm.lib;wsock32.lib;ws2_32.lib;opengl32.lib;user32.lib;gdi32.lib;advapi32.lib;ole32.lib;kernel32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <LargeAddressAware>true</LargeAddressAware>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+      <!-- the QVM compiler of 2005 (vm_x86.c) runs code from heap memory: DEP off, as the game was built -->
+      <DataExecutionPrevention>false</DataExecutionPrevention>
+      <RandomizedBaseAddress>false</RandomizedBaseAddress>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="$(IdbSrcDir)client\cl_cgame.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_cin.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_console.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_input.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_keys.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_main.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_net_chan.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_parse.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_scrn.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_ui.c" />
+    <ClCompile Include="$(IdbSrcDir)client\snd_adpcm.c" />
+    <ClCompile Include="$(IdbSrcDir)client\snd_dma.c" />
+    <ClCompile Include="$(IdbSrcDir)client\snd_mem.c" />
+    <ClCompile Include="$(IdbSrcDir)client\snd_mix.c" />
+    <ClCompile Include="$(IdbSrcDir)client\snd_wavelet.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\cm_load.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\cm_patch.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\cm_polylib.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\cm_test.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\cm_trace.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\cmd.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\common.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\cvar.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\files.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\huffman.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\md4.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\msg.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\net_chan.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\unzip.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\vm.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\vm_interpreted.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\vm_x86.c" />
+    <ClCompile Include="$(IdbSrcDir)game\q_math.c" />
+    <ClCompile Include="$(IdbSrcDir)game\q_shared.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_bot.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_ccmds.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_client.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_game.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_init.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_main.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_net_chan.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_snapshot.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_world.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\win_input.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\win_net.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\win_shared.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\win_snd.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\win_syscon.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\win_wndproc.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\win_gamma.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\win_glimp.c">
+      <!-- the GL_EXTENSIONS string goes through the bridge (idb_q3_glue.c): a short one, as the drivers' extension limit gives old games -->
+      <PreprocessorDefinitions>Q_strncpyz=idb_Q_strncpyz;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)win32\win_qgl.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_animation.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_backend.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_bsp.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_cmds.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_curve.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_flares.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_font.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_image.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_init.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_light.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_main.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_marks.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_mesh.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_model.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_noise.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_scene.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_shade.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_shade_calc.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_shader.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_shadows.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_sky.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_surface.c" />
+    <ClCompile Include="$(IdbSrcDir)renderer\tr_world.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jcapimin.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jccoefct.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jccolor.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jcdctmgr.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jchuff.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jcinit.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jcmainct.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jcmarker.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jcmaster.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jcomapi.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jcparam.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jcphuff.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jcprepct.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jcsample.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jctrans.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdapimin.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdapistd.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdatadst.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdatasrc.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdcoefct.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdcolor.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jddctmgr.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdhuff.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdinput.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdmainct.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdmarker.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdmaster.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdpostct.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdsample.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jdtrans.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jerror.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jfdctflt.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jidctflt.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jmemmgr.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jmemnobs.c" />
+    <ClCompile Include="$(IdbSrcDir)jpeg-6\jutils.c" />
+    <ClCompile Include="$(IdbSrcDir)botlib\be_aas_bspq3.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_aas_cluster.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_aas_debug.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_aas_entity.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_aas_file.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_aas_main.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_aas_move.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_aas_optimize.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_aas_reach.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_aas_route.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_aas_routealt.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_aas_sample.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_ai_char.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_ai_chat.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_ai_gen.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_ai_goal.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_ai_move.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_ai_weap.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_ai_weight.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_ea.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\be_interface.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\l_crc.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\l_libvar.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\l_log.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\l_memory.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\l_precomp.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\l_script.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)botlib\l_struct.c">
+      <PreprocessorDefinitions>BOTLIB;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)win32\win_main.c">
+      <!-- the bridge's two hooks (idb_q3_glue.c): the main loop calls idb_com_frame, Sys_Error is the bridge's -->
+      <PreprocessorDefinitions>Com_Frame=idb_com_frame;Sys_Error=idb_win_Sys_Error;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="idb_q3_glue.c" />
+    <ClCompile Include="..\common\idb_map_bridge.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\common\idb_map.h" />
+    <ClInclude Include="..\common\idb_frame_shm.h" />
+    <ClInclude Include="..\common\idb_json.h" />
+    <ClInclude Include="..\common\idb_proto.h" />
+    <ClInclude Include="..\common\idb_server.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

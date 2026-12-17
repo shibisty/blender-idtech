@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Splines library of Enemy Territory (museum\et\src\splines, files of Splines.vcproj) for et_idb.vcxproj,
+  a static library as wolf.sln builds it.
+-->
+<Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{8D3B6E15-4A2C-4F71-9B5E-27C1A8F3D046}</ProjectGuid>
+    <RootNamespace>splines_idb</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <IdbSrc Condition="'$(IdbSrc)' == ''">$(MSBuildThisFileDirectory)..\..\museum\et\src</IdbSrc>
+    <IdbSrcDir>$([MSBuild]::EnsureTrailingSlash('$(IdbSrc)'))</IdbSrcDir>
+    <IdbOut Condition="'$(IdbOut)' == ''">$(IdbSrcDir)..\build\Win32\Release\</IdbOut>
+    <IdbOutDir>$([MSBuild]::EnsureTrailingSlash('$(IdbOut)'))</IdbOutDir>
+    <OutDir>$(IdbOutDir)intermediate\splines\</OutDir>
+    <IntDir>$(IdbOutDir)intermediate\splines\</IntDir>
+    <TargetName>splines_idb</TargetName>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(IdbSrcDir);$(IdbSrcDir)win32;$(MSBuildThisFileDirectory)..\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_WIN32;WIN32;NDEBUG;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_DEPRECATE;_WINSOCK_DEPRECATED_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization>MaxSpeed</Optimization>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>Level1</WarningLevel>
+      <DisableSpecificWarnings>4018;4244;4305;4996;4133;4047;4024;4113;4090;4101;4146;4267;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <FloatingPointModel>Fast</FloatingPointModel>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="$(IdbSrcDir)splines\math_angles.cpp" />
+    <ClCompile Include="$(IdbSrcDir)splines\math_matrix.cpp" />
+    <ClCompile Include="$(IdbSrcDir)splines\math_quaternion.cpp" />
+    <ClCompile Include="$(IdbSrcDir)splines\math_vector.cpp" />
+    <ClCompile Include="$(IdbSrcDir)splines\q_parse.cpp" />
+    <ClCompile Include="$(IdbSrcDir)splines\q_shared.c" />
+    <ClCompile Include="$(IdbSrcDir)splines\splines.cpp" />
+    <ClCompile Include="$(IdbSrcDir)splines\util_str.cpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

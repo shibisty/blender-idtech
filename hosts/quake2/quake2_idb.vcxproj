@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  IDB bridge for Quake 2 (GPL release 2001, 3.21): quake2_idb.exe, the game's client and server as quake2.dsp builds
+  them (files of quake2.dsp), and the game's OpenGL refresh ref_gl.dll (ref_gl_idb.vcxproj, files of ref_gl.dsp).
+  Engine sources: museum\quake2, unchanged. The bridge comes in through names replaced when two files are compiled:
+    win32\sys_win.c  Qcommon_Init, Qcommon_Frame, Sys_Error  (the main loop and the fatal errors)
+    win32\vid_dll.c  GetProcAddress                           (GetRefAPI of the refresh)
+  and its own files:
+    idb_q2_glue.c                 (engine side: idb_pump command, map loading, frame, window size)
+    ..\common\idb_map_bridge.cpp  (protocol, hosts\common)
+  The game DLL (gamex86.dll) is not needed: the bridge loads the map into the refresh without a server.
+  Properties passed by build.ps1:
+    IdbSrc  - museum\quake2
+    IdbOut  - output folder
+-->
+<Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{6F1C8A27-B94D-4E3A-8D51-0A7C2E9F4B63}</ProjectGuid>
+    <RootNamespace>quake2_idb</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <IdbSrc Condition="'$(IdbSrc)' == ''">$(MSBuildThisFileDirectory)..\..\museum\quake2</IdbSrc>
+    <IdbSrcDir>$([MSBuild]::EnsureTrailingSlash('$(IdbSrc)'))</IdbSrcDir>
+    <IdbOut Condition="'$(IdbOut)' == ''">$(IdbSrcDir)..\build\Win32\Release\</IdbOut>
+    <IdbOutDir>$([MSBuild]::EnsureTrailingSlash('$(IdbOut)'))</IdbOutDir>
+    <OutDir>$(IdbOutDir)</OutDir>
+    <IntDir>$(IdbOutDir)intermediate\quake2\</IntDir>
+    <TargetName>quake2_idb</TargetName>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(IdbSrcDir);$(IdbSrcDir)win32;$(IdbSrcDir)client;$(MSBuildThisFileDirectory)..\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_WIN32;WIN32;NDEBUG;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_DEPRECATE;_WINSOCK_DEPRECATED_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization>MaxSpeed</Optimization>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>Level1</WarningLevel>
+      <DisableSpecificWarnings>4018;4244;4305;4996;4133;4047;4024;4113;4090;4101;4146;4267;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <FloatingPointModel>Fast</FloatingPointModel>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>winmm.lib;wsock32.lib;opengl32.lib;user32.lib;gdi32.lib;advapi32.lib;ole32.lib;kernel32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <LargeAddressAware>true</LargeAddressAware>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+      <!-- the QVM compiler of 2005 (vm_x86.c) runs code from heap memory: DEP off, as the game was built -->
+      <DataExecutionPrevention>false</DataExecutionPrevention>
+      <RandomizedBaseAddress>false</RandomizedBaseAddress>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="$(IdbSrcDir)win32\cd_win.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_cin.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_ents.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_fx.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_input.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_inv.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_main.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_newfx.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_parse.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_pred.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_scrn.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_tent.c" />
+    <ClCompile Include="$(IdbSrcDir)client\cl_view.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\cmd.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\cmodel.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\common.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\conproc.c" />
+    <ClCompile Include="$(IdbSrcDir)client\console.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\crc.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\cvar.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\files.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\in_win.c" />
+    <ClCompile Include="$(IdbSrcDir)client\keys.c" />
+    <ClCompile Include="$(IdbSrcDir)game\m_flash.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\md4.c" />
+    <ClCompile Include="$(IdbSrcDir)client\menu.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\net_chan.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\net_wins.c" />
+    <ClCompile Include="$(IdbSrcDir)qcommon\pmove.c" />
+    <ClCompile Include="$(IdbSrcDir)game\q_shared.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\q_shwin.c" />
+    <ClCompile Include="$(IdbSrcDir)client\qmenu.c" />
+    <ClCompile Include="$(IdbSrcDir)client\snd_dma.c" />
+    <ClCompile Include="$(IdbSrcDir)client\snd_mem.c" />
+    <ClCompile Include="$(IdbSrcDir)client\snd_mix.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\snd_win.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_ccmds.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_ents.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_game.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_init.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_main.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_send.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_user.c" />
+    <ClCompile Include="$(IdbSrcDir)server\sv_world.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\sys_win.c">
+      <!-- the bridge's hooks (idb_q2_glue.c): the main loop calls idb_qcommon_init/idb_qcommon_frame, Sys_Error is the bridge's -->
+      <PreprocessorDefinitions>Qcommon_Init=idb_qcommon_init;Qcommon_Frame=idb_qcommon_frame;Sys_Error=idb_win_Sys_Error;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)win32\vid_dll.c">
+      <!-- GetRefAPI of the refresh goes through the bridge (idb_q2_glue.c: a Con_Printf that does not overflow vsprintf) -->
+      <PreprocessorDefinitions>GetProcAddress=idb_GetProcAddress;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="$(IdbSrcDir)win32\vid_menu.c" />
+    <ClCompile Include="$(IdbSrcDir)client\x86.c" />
+    <ClCompile Include="idb_q2_glue.c" />
+    <ClCompile Include="..\common\idb_map_bridge.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the refresh: ref_gl.dll next to the exe, as VID_LoadRefresh loads it -->
+    <ProjectReference Include="ref_gl_idb.vcxproj">
+      <Project>{2D7E9B41-3C58-4A16-9F02-B6E4D1A8C375}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

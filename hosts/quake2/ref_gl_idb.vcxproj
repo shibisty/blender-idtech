@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The OpenGL refresh of Quake 2 (museum\quake2\ref_gl, files of ref_gl.dsp) for quake2_idb.vcxproj: ref_gl.dll,
+  unchanged, as the game loads it (GetRefAPI, ref_gl.def).
+-->
+<Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{2D7E9B41-3C58-4A16-9F02-B6E4D1A8C375}</ProjectGuid>
+    <RootNamespace>ref_gl_idb</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <CharacterSet>MultiByte</CharacterSet>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <IdbSrc Condition="'$(IdbSrc)' == ''">$(MSBuildThisFileDirectory)..\..\museum\quake2</IdbSrc>
+    <IdbSrcDir>$([MSBuild]::EnsureTrailingSlash('$(IdbSrc)'))</IdbSrcDir>
+    <IdbOut Condition="'$(IdbOut)' == ''">$(IdbSrcDir)..\build\Win32\Release\</IdbOut>
+    <IdbOutDir>$([MSBuild]::EnsureTrailingSlash('$(IdbOut)'))</IdbOutDir>
+    <OutDir>$(IdbOutDir)</OutDir>
+    <IntDir>$(IdbOutDir)intermediate\ref_gl\</IntDir>
+    <TargetName>ref_gl</TargetName>
+    <LinkIncremental>false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(IdbSrcDir);$(IdbSrcDir)win32;$(IdbSrcDir)client;$(MSBuildThisFileDirectory)..\common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>_WIN32;WIN32;NDEBUG;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_CRT_NONSTDC_NO_DEPRECATE;_WINSOCK_DEPRECATED_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization>MaxSpeed</Optimization>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <BufferSecurityCheck>false</BufferSecurityCheck>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <WarningLevel>Level1</WarningLevel>
+      <DisableSpecificWarnings>4018;4244;4305;4996;4133;4047;4024;4113;4090;4101;4146;4267;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <FloatingPointModel>Fast</FloatingPointModel>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <ModuleDefinitionFile>$(IdbSrcDir)ref_gl\ref_gl.def</ModuleDefinitionFile>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>winmm.lib;user32.lib;gdi32.lib;kernel32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <LargeAddressAware>true</LargeAddressAware>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <ImageHasSafeExceptionHandlers>false</ImageHasSafeExceptionHandlers>
+      <RandomizedBaseAddress>false</RandomizedBaseAddress>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="$(IdbSrcDir)ref_gl\gl_draw.c" />
+    <ClCompile Include="$(IdbSrcDir)ref_gl\gl_image.c" />
+    <ClCompile Include="$(IdbSrcDir)ref_gl\gl_light.c" />
+    <ClCompile Include="$(IdbSrcDir)ref_gl\gl_mesh.c" />
+    <ClCompile Include="$(IdbSrcDir)ref_gl\gl_model.c" />
+    <ClCompile Include="$(IdbSrcDir)ref_gl\gl_rmain.c" />
+    <ClCompile Include="$(IdbSrcDir)ref_gl\gl_rmisc.c" />
+    <ClCompile Include="$(IdbSrcDir)ref_gl\gl_rsurf.c" />
+    <ClCompile Include="$(IdbSrcDir)ref_gl\gl_warp.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\glw_imp.c" />
+    <ClCompile Include="$(IdbSrcDir)game\q_shared.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\q_shwin.c" />
+    <ClCompile Include="$(IdbSrcDir)win32\qgl_win.c" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

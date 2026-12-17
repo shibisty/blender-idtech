@@ -17,6 +17,11 @@
 Ограничения движка (model.c, r_main.c): вершин и граней <= 65535, листьев <= 8192 (MAX_MAP_LEAFS: буфер
 видимости), узлов <= 32767, текстурных проекций <= 32767, координаты рамок — short.
 
+Quake 2 (BSP38, ref_gl 1997 года) — то же дерево и те же грани, другая запись: узлы и листья с int-детьми
+и кластерами (-1: без видимости, R_MarkLeaves отмечает всё), texinfo с именем внешней текстуры textures/<имя>.wal
+(8 бит, палитра pics/colormap.pcx), освещение RGB (байт 128 — текстура как есть: intensity 2 ref_gl и
+GL_MODULATE, как у карт qrad3). build(game="quake2").
+
 Без bpy: проверяется вне Blender (tests/unit/test_quake_bsp.py). Трассировку теней даёт вызывающий
 (в Blender — mathutils.bvhtree), здесь есть медленная запасная на numpy.
 """
@@ -28,7 +33,6 @@ import struct
 import numpy as np
 
 BSPVERSION = 29
-BSP2VERSION = struct.unpack("<i", b"BSP2")[0]
 ON_EPSILON = 0.05               # qbsp: точка ближе — на плоскости
 SUBDIVIDE = 224                 # шаг разрезания граней по текстуре (qbsp: 240)
 EXTENTS_MAX = 240               # размах после разрезания: на клетку меньше 256 движка — запас на счёт во float
@@ -43,21 +47,31 @@ MAX_TEXINFO = 32767
 
 
 class Limits:
-    """Пределы движка для карты. Оригинальный WinQuake — по умолчанию; big — хост с правкой
-    hosts/quake/patches/0002 (номера граней, проекций, плоскостей и детей узлов читаются без знака, буферы
-    видимости на 65536 листьев): узлов <= 32767 (hull 0 хранит их в short), листьев <= 32768, граней 65535."""
+    """Пределы движка для карты — WinQuake 1996 года как есть (рендер и загрузчик не меняются): сцену больше этого
+    экспонат не принимает, аддон отбирает объекты под бюджет (quake_sync)."""
 
-    def __init__(self, big=False, bsp2=False):
-        self.big = bool(big) or bool(bsp2)
-        self.bsp2 = bool(bsp2)
-        self.leafs = 32768 if big else MAX_LEAFS
-        self.faces = 65535 if big else MAX_FACES
+    def __init__(self):
+        self.leafs = MAX_LEAFS
+        self.faces = MAX_FACES
         self.nodes = MAX_NODES
-        self.texinfo = 65535 if big else MAX_TEXINFO
-        self.planes = 65535 if big else 32767
-        if bsp2:
-            # формат BSP2 (правка 0003): все номера 32-битные; пределы — память
-            self.leafs = self.faces = self.nodes = self.texinfo = self.planes = 2 ** 31 - 1
+        self.texinfo = MAX_TEXINFO
+        self.planes = 32767
+
+BSPVERSION2 = 38
+
+
+class Limits2:
+    """Пределы Quake 2 (qfiles.h, ref_gl): номера граней узлов и листьев — unsigned short, texinfo 8192, модель
+    карты — в Hunk_Begin(0x1000000) ref_gl (16 МБ)."""
+
+    def __init__(self):
+        self.leafs = 65535
+        self.faces = 65535
+        self.nodes = 65535
+        self.texinfo = 8192
+        self.planes = 65535
+
+
 FULLBRIGHT_FIRST = 224
 LEAFS_PER_PLANE = 2.0           # оценка до постройки дерева (Bistro 03.12: 2457 плоскостей -> 7352 листа, шары — 1:1);
                                 # больше — дерево всё равно проверяет листья и бюджет уменьшается
@@ -327,8 +341,10 @@ class Material:
 
 
 class Light:
-    def __init__(self, kind, origin=None, light=300.0, direction=None, cone=None, value=0.0, shadows=True):
+    def __init__(self, kind, origin=None, light=300.0, direction=None, cone=None, value=0.0, shadows=True,
+                 color=(1.0, 1.0, 1.0)):
         self.kind = kind          # "point" | "spot" | "sun"
+        self.color = color        # Quake 2: цвет («_color» qrad3); Quake — только яркость
         self.origin = origin      # единицы Quake
         self.light = light        # «light» light.exe: радиус и сила точечной лампы
         self.direction = direction  # spot: куда светит; sun: куда светит
@@ -343,6 +359,7 @@ class Build:
     def __init__(self):
         self.data = b""
         self.stats = {}
+        self.textures = {}        # Quake 2: {"textures/idb/<имя>.wal": байты}
 
 
 def _round16(x):
@@ -350,14 +367,18 @@ def _round16(x):
 
 
 def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided=None, density=1.0,
-          tracer=None, player_start=None, plane_q=(0.02, 1.0), log=None, limits=None):
+          tracer=None, player_start=None, plane_q=(0.02, 1.0), log=None, limits=None, game="quake", gain=1.0):
     """tris (N, 3, 3) — треугольники в единицах Quake (обход Blender: против часовой с лицевой стороны),
     uvs (N, 3, 2), mats (N,) — номер материала, materials — [Material], palette (256, 3) uint8,
     lights — [Light], ambient — добавка 0..255 ко всем граням, two_sided (N,) bool — грань видна с обеих сторон,
     density — текселей на единицу (Quake ≈ 1), tracer — visible(starts, ends) или None (тени numpy).
+    game — "quake" (BSP29) или "quake2" (BSP38, текстуры .wal в Build.textures, освещение RGB, ambient — число или
+    RGB, gain — множитель света Quake 2; у обоих байт 128 — текстура как есть: ref_gl умножает картинки текстур
+    на intensity 2 и лайтмапу на текстуру — GL_MODULATE).
     Возвращает Build."""
     t0 = _now()
-    lim = limits or Limits()
+    q2 = game == "quake2"
+    lim = limits or (Limits2() if q2 else Limits())
     tris = np.asarray(tris, dtype=np.float64).reshape(-1, 3, 3)
     uvs = np.asarray(uvs, dtype=np.float64).reshape(-1, 3, 2)
     mats = np.asarray(mats, dtype=np.int64).reshape(-1)
@@ -531,7 +552,7 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         say("quake bsp: %d tiny faces dropped (texture extents)" % dropped)
     if len(faces) > lim.faces:
         raise BspError("too many faces: %d (Quake: %d)" % (len(faces), lim.faces), scale=lim.faces * 0.9 / len(faces))
-    if len(verts) > MAX_VERTS and not lim.bsp2:
+    if len(verts) > MAX_VERTS:
         raise BspError("too many vertices: %d (Quake: %d)" % (len(verts), MAX_VERTS), scale=MAX_VERTS * 0.9 / len(verts))
     verts32 = np.array(verts, dtype=np.float32)
 
@@ -546,7 +567,7 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
     # освещение
     t1 = _now()
     light_bytes, light_ofs, extents = _light_faces(faces, fv, verts32, texinfo, pn, pd, lights, ambient,
-                                                   tracer or numpy_tracer(tris))
+                                                   tracer or numpy_tracer(tris), rgb=q2, gain=gain if q2 else 1.0)
     say("quake bsp: %d faces lit (%.1f s)" % (len(faces), _now() - t1))
 
     # листья: грани узла — в ближайший лист по лицевой стороне
@@ -592,6 +613,16 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         b = np.clip(np.ceil(hi) + 1, -32767, 32767).astype(int)
         return tuple(int(x) for x in a), tuple(int(x) for x in b)
 
+    if q2:
+        b = _write_q2(nodes, leafs, faces, fv, verts32, texinfo, pn, pd, planes, node_faces, leaf_faces, nmin, nmax,
+                      lmin, lmax, box, light_bytes, light_ofs, materials, tex_rgb, palette, player_start)
+        b.stats = {"triangles": int(len(tris)), "planes": len(pn), "nodes": len(nodes), "leafs": len(leafs),
+                   "faces": len(faces), "vertices": len(verts), "texinfo": len(texinfo), "textures": len(materials),
+                   "lightmap_kb": len(light_bytes) >> 10, "seconds": round(_now() - t0, 2)}
+        if len(b.data) > 12 * 1024 * 1024:
+            raise BspError("the map is %d MB (Quake 2 keeps a map in 16 MB)" % (len(b.data) >> 20), scale=0.6)
+        return b
+
     out = _Writer()
     # entities
     mins, maxs = box(nmin[0], nmax[0]) if nodes else ((0, 0, 0), (0, 0, 0))
@@ -612,20 +643,14 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
         lo, hi = box(nmin[ni], nmax[ni])
         fl = node_faces[ni]
         first = fl[0] if fl else 0
-        # дети: узел — его номер, лист l — 65535 - l (то же, что short -(l + 1) у карт игры; правка 0002 читает
-        # без знака и пускает листья дальше 32767)
-        if lim.bsp2:
-            nb.append(struct.pack("<i2i3f3fII", nd[0], nd[1], nd[2], *lo, *hi, first, len(fl)))
-            continue
+        # дети: узел — его номер, лист l — 65535 - l (то же, что short -(l + 1) у карт игры)
         c0 = nd[1] if nd[1] >= 0 else 65535 - (-nd[1] - 1)
         c1 = nd[2] if nd[2] >= 0 else 65535 - (-nd[2] - 1)
         nb.append(struct.pack("<iHH3h3hHH", nd[0], c0, c1, *lo, *hi, first, len(fl)))
     lumps[5] = b"".join(nb)
     lumps[6] = b"".join(struct.pack("<8fii", *ti[0], ti[2], *ti[1], ti[3], ti[4], 0) for ti in texinfo)
     # грани, рёбра
-    ef = "<II" if lim.bsp2 else "<HH"
-    ff = "<iiiii4Bi" if lim.bsp2 else "<HhiHH4Bi"
-    lf = "<ii3f3fII4B" if lim.bsp2 else "<ii3h3hHH4B"
+    ef, ff, lf = "<HH", "<HhiHH4Bi", "<ii3h3hHH4B"
     edges = [struct.pack(ef, 0, 0)]
     surfedges = []
     fb = []
@@ -652,13 +677,13 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
     if len(marks) > lim.faces:
         raise BspError("too many leaf faces: %d" % len(marks))
     lumps[10] = b"".join(lb)
-    lumps[11] = struct.pack("<%d%s" % (len(marks), "I" if lim.bsp2 else "H"), *marks)
+    lumps[11] = struct.pack("<%dH" % len(marks), *marks)
     lumps[12] = b"".join(edges)
     lumps[13] = struct.pack("<%di" % len(surfedges), *surfedges)
     mlo = nmin[0] if nodes else np.zeros(3)
     mhi = nmax[0] if nodes else np.zeros(3)
     lumps[14] = struct.pack("<9f4iiii", *(mlo - 1), *(mhi + 1), 0, 0, 0, 0, -1, -1, -1, len(leafs) - 1, 0, len(faces))
-    out.lumps(lumps, BSP2VERSION if lim.bsp2 else BSPVERSION)
+    out.lumps(lumps, BSPVERSION)
 
     b = Build()
     b.data = out.data()
@@ -666,6 +691,135 @@ def build(tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided
                "faces": len(faces), "vertices": len(verts), "texinfo": len(texinfo), "textures": len(materials),
                "lightmap_kb": len(light_bytes) >> 10, "seconds": round(_now() - t0, 2)}
     return b
+
+
+def _write_q2(nodes, leafs, faces, fv, verts32, texinfo, pn, pd, planes, node_faces, leaf_faces, nmin, nmax,
+              lmin, lmax, box, light_bytes, light_ofs, materials, tex_rgb, palette, player_start):
+    """Лумпы BSP38 (qfiles.h Quake 2) и текстуры .wal."""
+    names = _unique_names([m.name for m in materials])
+    mins, maxs = box(nmin[0], nmax[0]) if nodes else ((0, 0, 0), (0, 0, 0))
+    ps = player_start if player_start is not None else (
+        (mins[0] + maxs[0]) * 0.5, (mins[1] + maxs[1]) * 0.5, maxs[2] + 64)
+    ent = ('{\n"classname" "worldspawn"\n"message" "Blender scene (idTech museum)"\n}\n'
+           '{\n"classname" "info_player_start"\n"origin" "%d %d %d"\n}\n' % tuple(int(x) for x in ps))
+    lumps = [b""] * 19
+    lumps[0] = ent.encode("latin-1") + b"\0"
+    lumps[1] = b"".join(struct.pack("<4fi", *pn[i], pd[i], planes.types[i]) for i in range(len(pn)))
+    lumps[2] = verts32.astype("<f4").tobytes()
+    nb = []
+    for ni, nd in enumerate(nodes):
+        lo, hi = box(nmin[ni], nmax[ni])
+        fl = node_faces[ni]
+        nb.append(struct.pack("<iii3h3hHH", nd[0], nd[1], nd[2], *lo, *hi, fl[0] if fl else 0, len(fl)))
+    lumps[4] = b"".join(nb)
+    lumps[5] = b"".join(struct.pack("<8fii32si", *ti[0], ti[2], *ti[1], ti[3], 0, 0,
+                                    ("idb/" + names[ti[4]]).encode("latin-1")[:31], -1) for ti in texinfo)
+    edges = [struct.pack("<HH", 0, 0)]
+    surfedges, fb = [], []
+    for fi, f in enumerate(faces):
+        ids = fv[fi]
+        first = len(surfedges)
+        for k in range(len(ids)):
+            edges.append(struct.pack("<HH", ids[k], ids[(k + 1) % len(ids)]))
+            surfedges.append(len(edges) - 1)
+        fb.append(struct.pack("<HhiHH4Bi", f[1], f[2], first, len(ids), f[3], 0, 255, 255, 255, light_ofs[fi]))
+    lumps[6] = b"".join(fb)
+    lumps[7] = light_bytes
+    marks, lb = [], []
+    for li, fl in enumerate(leaf_faces):
+        if li == 0:
+            lb.append(struct.pack("<ihh3h3hHHHH", 1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))      # CONTENTS_SOLID
+            continue
+        lo, hi = box(lmin[li], lmax[li])
+        lb.append(struct.pack("<ihh3h3hHHHH", 0, -1, 0, *lo, *hi, len(marks), len(fl), 0, 0))
+        marks.extend(fl)
+    if len(marks) > 65535:
+        raise BspError("too many leaf faces: %d (Quake 2: 65535)" % len(marks), scale=0.75)
+    lumps[8] = b"".join(lb)
+    lumps[9] = struct.pack("<%dH" % len(marks), *marks)
+    lumps[11] = b"".join(edges)
+    lumps[12] = struct.pack("<%di" % len(surfedges), *surfedges)
+    mlo = nmin[0] if nodes else np.zeros(3)
+    mhi = nmax[0] if nodes else np.zeros(3)
+    lumps[13] = struct.pack("<9f3i", *(mlo - 1), *(mhi + 1), 0, 0, 0, 0, 0, len(faces))
+    lumps[17] = struct.pack("<ii", 0, 0)                    # area 0
+    head = 8 + 19 * 8
+    body, dir_ = b"", []
+    for l in lumps:
+        body += b"\0" * ((-len(body)) % 4)
+        dir_.append((head + len(body), len(l)))
+        body += l
+    b = Build()
+    b.data = b"IBSP" + struct.pack("<i", BSPVERSION2) + b"".join(struct.pack("<ii", *d) for d in dir_) + body
+    b.textures = {"textures/idb/%s.wal" % names[i]: wal("idb/" + names[i], tex_rgb[i], palette)
+                  for i in range(len(materials))}
+    return b
+
+
+WAL_SCALE = 0.5     # ref_gl умножает цвет текстур на intensity (2 по умолчанию): текстуры игры — вдвое темнее
+
+
+def wal(name, rgb, palette):
+    """Текстура Quake 2 (.wal: miptex_t qfiles.h + 4 уровня в палитре colormap.pcx). Цвет 255 — прозрачный
+    у GL_Upload8, не используется. Цвет — вдвое темнее (WAL_SCALE), как у текстур игры: ref_gl удваивает его
+    (intensity 2), и лайтмап 128 даёт исходный цвет, 255 — вдвое ярче."""
+    rgb = np.asarray(rgb, dtype=np.float64) * WAL_SCALE
+    h, w = rgb.shape[:2]
+    data, img = [], rgb
+    for level in range(4):
+        lw, lh = max(1, w >> level), max(1, h >> level)
+        if level:
+            img = _resize(rgb, lw, lh)
+        data.append(quantize(img, palette, 255).tobytes())
+    offs, o = [], 100
+    for d in data:
+        offs.append(o)
+        o += len(d)
+    head = struct.pack("<32sII4I32siii", name.encode("latin-1")[:31], w, h, *offs, b"", 0, 0, 0)
+    return head + b"".join(data)
+
+
+def read_pcx_palette(data):
+    """Палитра из PCX (pics/colormap.pcx Quake 2: 256 цветов в конце файла)."""
+    if not data or len(data) < 769 or data[-769] != 12:
+        return None
+    return np.frombuffer(data[-768:], np.uint8).reshape(256, 3).copy()
+
+
+def check2(data, limits=None):
+    """Карта BSP38 так, как её читает Mod_LoadBrushModel ref_gl: ссылки граней, узлов и листьев. Статистика."""
+    lim = limits or Limits2()
+    if data[:4] != b"IBSP" or struct.unpack_from("<i", data, 4)[0] != BSPVERSION2:
+        raise BspError("not a Quake 2 map (IBSP 38)")
+    lump = [struct.unpack_from("<ii", data, 8 + 8 * i) for i in range(19)]
+    if any(o < 0 or o + n > len(data) for o, n in lump):
+        raise BspError("lump outside the file")
+    sizes = {1: 20, 2: 12, 4: 28, 5: 76, 6: 20, 8: 28, 9: 2, 11: 4, 12: 4, 13: 48}
+    for i, sz in sizes.items():
+        if lump[i][1] % sz:
+            raise BspError("funny lump size %d" % i)
+    n = {i: lump[i][1] // sz for i, sz in sizes.items()}
+    if not n[4] or not n[13]:
+        raise BspError("no nodes or no world model")
+    for i in range(n[6]):
+        pl, side, fe, ne, ti, s0, s1, s2, s3, lo = struct.unpack_from("<HhiHH4Bi", data, lump[6][0] + 20 * i)
+        if pl >= n[1] or ti >= n[5] or fe + ne > n[12] or ne < 3 or lo >= lump[7][1]:
+            raise BspError("face %d: bad references" % i)
+    for i in range(n[4]):
+        v = struct.unpack_from("<iii3h3hHH", data, lump[4][0] + 28 * i)
+        if v[0] >= n[1] or v[9] + v[10] > n[6]:
+            raise BspError("node %d: bad references" % i)
+        for c in v[1:3]:
+            if (c >= 0 and c >= n[4]) or (c < 0 and -c - 1 >= n[8]):
+                raise BspError("node %d: bad child" % i)
+    for i in range(n[8]):
+        v = struct.unpack_from("<ihh3h3hHHHH", data, lump[8][0] + 28 * i)
+        if v[9] + v[10] > n[9]:
+            raise BspError("leaf %d: bad leaf faces" % i)
+    if n[4] > lim.nodes or n[8] > lim.leafs or n[6] > lim.faces or n[5] > lim.texinfo:
+        raise BspError("over the limits of Quake 2")
+    return {"version": BSPVERSION2, "planes": n[1], "nodes": n[4], "leafs": n[8], "faces": n[6], "texinfo": n[5],
+            "lighting": lump[7][1]}
 
 
 def texture_sizes(uvs, mats, area2, materials, density):
@@ -709,78 +863,6 @@ def texture_lump(materials, tex_rgb, palette):
         offs.append(o)
         o += len(m)
     return head + struct.pack("<%di" % len(mts), *offs) + b"".join(mts)
-
-
-def build_native(exe, workdir, tris, uvs, mats, materials, palette, lights=(), ambient=0.0, two_sided=None,
-                 density=1.0, player_start=None, log=None):
-    """Карта BSP2 утилитой idb_qbsp (hosts/quake/tools): те же шаги, что build, на C и всех ядрах — для сцен
-    в миллионы треугольников. Текстуры (палитра) готовит этот модуль. Возвращает Build."""
-    import subprocess
-    import json
-    say = log or (lambda m: None)
-    t0 = _now()
-    tris = np.ascontiguousarray(tris, dtype=np.float32).reshape(-1, 3, 3)
-    uvs = np.ascontiguousarray(uvs, dtype=np.float32).reshape(-1, 3, 2)
-    mats = np.ascontiguousarray(mats, dtype=np.int32).reshape(-1)
-    two = np.zeros(len(tris), np.uint8) if two_sided is None else np.asarray(two_sided, np.uint8).reshape(-1)
-    palette = np.asarray(palette, dtype=np.uint8).reshape(256, 3)
-    n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]).astype(np.float64)
-    area2 = np.linalg.norm(n, axis=1)
-    tex_rgb, tex_size = texture_sizes(uvs.astype(np.float64), mats, area2, materials, density)
-    lump = texture_lump(materials, tex_rgb, palette)
-    if player_start is None:
-        lo, hi = tris.reshape(-1, 3).min(0), tris.reshape(-1, 3).max(0)
-        player_start = ((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, hi[2] + 64)
-    os.makedirs(workdir, exist_ok=True)
-    src = os.path.join(workdir, "idb_scene.idbq")
-    dst = os.path.join(workdir, "idb_scene.bsp.tmp")
-    with open(src, "wb") as f:
-        f.write(b"IDBQ" + struct.pack("<iiii", 1, len(tris), len(materials), len(lights)))
-        # флаги: 1 — BSP2, 2 — сцена как модель *1 (мир — kd-дерево без граней; idb_qbsp.c)
-        f.write(struct.pack("<ff3fi", float(density), float(ambient), *[float(x) for x in player_start], 3))
-        for sz in tex_size:
-            f.write(struct.pack("<ii", *(sz or (0, 0))))
-        f.write(tris.tobytes())
-        f.write(uvs.tobytes())
-        f.write(mats.tobytes())
-        f.write(two.tobytes())
-        f.write(b"\0" * ((4 - len(tris) % 4) % 4))
-        for L in lights:
-            kind = {"point": 0, "spot": 1, "sun": 2, "sky": 3}[L.kind]
-            o = L.origin or (0, 0, 0)
-            d = L.direction or (0, 0, 0)
-            f.write(struct.pack("<i3ff3fffi", kind, *[float(x) for x in o], float(L.light or 0),
-                                *[float(x) for x in d], float(L.cone or 0), float(L.value or 0), 1 if L.shadows else 0))
-        f.write(struct.pack("<i", len(lump)))
-        f.write(lump)
-    say("quake: idb_qbsp %d треугольников, вход %.0f МБ (%.1f с)" % (len(tris), os.path.getsize(src) / 2 ** 20,
-                                                                     _now() - t0))
-    flags = 0x08000000 if os.name == "nt" else 0                       # CREATE_NO_WINDOW
-    p = subprocess.Popen([exe, src, dst], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=flags)
-    stats, err = {}, ""
-    for raw in p.stdout:
-        line = raw.decode("utf-8", "replace").strip()
-        if line.startswith("stats "):
-            stats = json.loads(line[6:])
-        elif line.startswith("error "):
-            err = line[6:]
-        if line:
-            say("quake: idb_qbsp: " + line)
-    p.wait()
-    if p.returncode != 0 or err:
-        raise BspError("idb_qbsp: %s (code %s)" % (err or "failed", p.returncode))
-    with open(dst, "rb") as f:
-        data = f.read()
-    try:
-        os.remove(dst)
-    except OSError:
-        pass
-    b = Build()
-    b.data = data
-    stats["textures"] = len(materials)
-    stats["seconds"] = round(_now() - t0, 1)
-    b.stats = stats
-    return b
 
 
 def _now():
@@ -883,8 +965,9 @@ def _subdivide(v, ti, limit=EXTENTS_MAX):
     return out
 
 
-def _light_faces(faces, fv, verts32, texinfo, pn, pd, lights, ambient, visible):
-    """Карты освещения всех граней (стиль 0): байты, смещения, рамки. Формула light.exe + солнце и окружение."""
+def _light_faces(faces, fv, verts32, texinfo, pn, pd, lights, ambient, visible, rgb=False, gain=1.0):
+    """Карты освещения всех граней (стиль 0): байты, смещения, рамки. Формула light.exe + солнце и окружение.
+    rgb: Quake 2 — три байта на люксель (цвет ламп), смещения в байтах; gain — множитель (до 255)."""
     pts_all, nrm_all, own = [], [], []
     shapes, mins_l = [], []
     for fi, f in enumerate(faces):
@@ -913,8 +996,19 @@ def _light_faces(faces, fv, verts32, texinfo, pn, pd, lights, ambient, visible):
         return b"", [], []
     P = np.concatenate(pts_all)
     N = np.concatenate(nrm_all)
-    acc = np.full(len(P), float(ambient))
+    if rgb:
+        acc = np.zeros((len(P), 3)) + np.asarray(ambient, dtype=np.float64).reshape(-1)[:3] if np.ndim(ambient) \
+            else np.full((len(P), 3), float(ambient))
+    else:
+        acc = np.full(len(P), float(ambient))
     start = P + N * 1.0
+
+    def put(sel, add, L):
+        if rgb:
+            acc[sel] += add[sel][:, None] * np.asarray(L.color, dtype=np.float64)[None, :3]
+        else:
+            acc[sel] += add[sel]
+
     for L in lights:
         if L.kind == "sky":
             # доля видимого неба (как idb_qbsp.c): направления по полусфере, вес — косинус к нормали
@@ -932,7 +1026,7 @@ def _light_faces(faces, fv, verts32, texinfo, pn, pd, lights, ambient, visible):
                     ok = visible(start[idx], start[idx] + d * 65536.0)
                     sel[idx[~ok]] = False
                 add[sel] += c[sel]
-            acc += L.value * 2.0 * add / n
+            put(np.ones(len(P), bool), L.value * 2.0 * add / n, L)
             continue
         if L.kind == "sun":
             d = -np.asarray(L.direction, dtype=np.float64)
@@ -944,7 +1038,7 @@ def _light_faces(faces, fv, verts32, texinfo, pn, pd, lights, ambient, visible):
                 idx = np.nonzero(sel)[0]
                 ok = visible(start[idx], start[idx] + d * 65536.0)
                 sel[idx[~ok]] = False
-            acc[sel] += add[sel]
+            put(sel, add, L)
             continue
         o = np.asarray(L.origin, dtype=np.float64)
         rel = o - P
@@ -962,15 +1056,20 @@ def _light_faces(faces, fv, verts32, texinfo, pn, pd, lights, ambient, visible):
             idx = np.nonzero(sel)[0]
             ok = visible(start[idx], np.broadcast_to(o, (len(idx), 3)))
             sel[idx[~ok]] = False
-        acc[sel] += add[sel]
-    lum = np.clip(acc, 0, 255).astype(np.uint8)
+        put(sel, add, L)
+    if rgb:
+        # как FinalLightFace qrad3: ярче 255 — уменьшается весь цвет (оттенок сохраняется)
+        acc = acc * gain
+        mx = acc.max(1, keepdims=True)
+        acc = np.where(mx > 255, acc * 255 / np.maximum(mx, 1e-9), acc)
+    lum = np.clip(acc + (0.5 if rgb else 0), 0, 255).astype(np.uint8)
     out, ofs, pos = [], [], 0
     k = 0
     for (sm, tm) in shapes:
         cnt = sm * tm
         out.append(lum[k:k + cnt].tobytes())
         ofs.append(pos)
-        pos += cnt
+        pos += cnt * (3 if rgb else 1)
         k += cnt
     return b"".join(out), ofs, shapes
 
@@ -1029,9 +1128,8 @@ def check(data, limits=None):
     """Читает BSP и проверяет то, на чём движок остановится Sys_Error или испортит память. Возвращает статистику."""
     lim = limits or Limits()
     ver = struct.unpack_from("<i", data, 0)[0]
-    if ver not in (BSPVERSION, BSP2VERSION) or (ver == BSP2VERSION) != lim.bsp2:
+    if ver != BSPVERSION:
         raise BspError("version %d" % ver)
-    b2 = ver == BSP2VERSION
     lump = [struct.unpack_from("<ii", data, 4 + 8 * i) for i in range(15)]
 
     def L(i, size):
@@ -1045,11 +1143,11 @@ def check(data, limits=None):
     verts = np.frombuffer(data, dtype="<f4", count=nverts * 3, offset=vo).reshape(-1, 3)
     to, ntex = L(6, 40)
     tinfo = [struct.unpack_from("<8fii", data, to + 40 * i) for i in range(ntex)]
-    eo, nedges = L(12, 8 if b2 else 4)
-    edges = np.frombuffer(data, dtype="<u4" if b2 else "<u2", count=nedges * 2, offset=eo).reshape(-1, 2)
+    eo, nedges = L(12, 4)
+    edges = np.frombuffer(data, dtype="<u2", count=nedges * 2, offset=eo).reshape(-1, 2)
     so, nse = L(13, 4)
     se = np.frombuffer(data, dtype="<i4", count=nse, offset=so)
-    fsz, ffmt = (28, "<iiiii4Bi") if b2 else (20, "<HhiHH4Bi")
+    fsz, ffmt = 20, "<HhiHH4Bi"
     fo, nfaces = L(7, fsz)
     mo = lump[2][0]
     nmip = struct.unpack_from("<i", data, mo)[0]
@@ -1060,12 +1158,12 @@ def check(data, limits=None):
         if w % 16 or h % 16:
             raise BspError("texture not 16 aligned")
         sizes.append((w, h))
-    lo, nl = L(10, 44 if b2 else 28)
-    nsz = 44 if b2 else 24
+    lo, nl = L(10, 28)
+    nsz = 24
     no, nn = L(5, nsz)
     if nl > lim.leafs or nn > lim.nodes:
         raise BspError("leafs %d, nodes %d: over the engine limits" % (nl, nn))
-    if (nverts > MAX_VERTS and not b2) or nfaces > lim.faces or lump[11][1] // (4 if b2 else 2) > lim.faces or ntex > lim.texinfo:
+    if nverts > MAX_VERTS or nfaces > lim.faces or lump[11][1] // 2 > lim.faces or ntex > lim.texinfo:
         raise BspError("verts %d, faces %d, marks %d, texinfo %d: over the engine limits" % (
             nverts, nfaces, lump[11][1] // 2, ntex))
     for i in range(nfaces):
@@ -1087,16 +1185,10 @@ def check(data, limits=None):
         if (ext > 256).any():
             raise BspError("Bad surface extents (face %d: %s)" % (i, ext))
     for i in range(nn):
-        if b2:
-            planenum, c0, c1 = struct.unpack_from("<i2i", data, no + nsz * i)
-            for c in (c0, c1):
-                if c >= nn or (c < 0 and -c - 1 >= nl):
-                    raise BspError("node %d: bad child %d" % (i, c))
-            continue
         planenum, c0, c1 = struct.unpack_from("<iHH", data, no + nsz * i)
         for c in (c0, c1):
-            # оригинальный движок: short, отрицательные — листья; правка 0002: без знака, листья — 65535 - номер
-            leaf = (65535 - c) if (c >= nn if lim.big else c >= 32768) else None
+            # short: отрицательные (>= 32768 без знака) — листья, -(номер + 1)
+            leaf = (65535 - c) if c >= 32768 else None
             if leaf is None and c >= nn or leaf is not None and leaf >= nl:
                 raise BspError("node %d: bad child %d" % (i, c))
     return {"planes": nplanes, "vertices": nverts, "faces": nfaces, "leafs": nl, "nodes": nn, "textures": nmip}

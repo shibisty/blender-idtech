@@ -69,13 +69,11 @@ void idbq_print (const char *text)
 
 /* The map of the scene is loaded by the bridge itself, the way the client gets its world (CL_ParseServerInfo:
    Mod_ForName, cl_entities[0], R_NewMap), without a server, progs.dat or a connection: the exhibit is the renderer.
-   BSP2 maps (patch 0003) keep their arrays out of the hunk; the rest of the map (textures, the renderer's
-   surfaces and edges of R_NewMap) is on the hunk above idb_hunk_mark and is freed by the next load. */
+   The map (BSP29, within the limits of the 1996 engine) is on the hunk above idb_hunk_mark and is freed by the
+   next load. */
 static int		idb_hunk_mark = -1;
 static qboolean	idb_world_ready;
 static char		idb_world_name[64];
-static model_t	*idb_bmodel;		/* submodel *1 of idb_qbsp maps: the scene as a brush model, drawn as an entity */
-static entity_t	idb_bmodel_ent;
 
 extern model_t	*loadmodel;
 extern char		loadname[32];
@@ -115,7 +113,6 @@ const char *idbq_load_world (const char *name)
 	idb_world_ready = false;
 	cl.worldmodel = NULL;
 	cl_entities[0].model = NULL;
-	idb_bmodel = NULL;
 	cl_numvisedicts = 0;
 	D_FlushCaches ();
 	Mod_ClearAll ();
@@ -131,7 +128,6 @@ const char *idbq_load_world (const char *name)
 	mod->needload = 0;					/* NL_PRESENT */
 	free (buf);
 
-	idb_bmodel = mod->numsubmodels > 1 ? Mod_FindName ("*1") : NULL;
 	cl.worldmodel = mod;
 	cl.model_precache[1] = mod;
 	cl_entities[0].model = mod;
@@ -220,15 +216,7 @@ int idbq_render (int *w, int *h, const float origin[3], const float angles[3], f
 	   the bridge calls it from a console command, deeper: the check gets this depth */
 	stack_start = r_stack_start;
 	r_stack_start = (byte *)&viewsize;
-	/* the scene of idb_qbsp maps: brush model *1 (R_DrawBEntitiesOnList clips it into the leafs of the world, 1/z
-	   sorts it within a leaf) */
 	cl_numvisedicts = 0;
-	if (idb_bmodel)
-	{
-		memset (&idb_bmodel_ent, 0, sizeof (idb_bmodel_ent));
-		idb_bmodel_ent.model = idb_bmodel;
-		cl_visedicts[cl_numvisedicts++] = &idb_bmodel_ent;
-	}
 	R_RenderView ();
 	r_stack_start = stack_start;		/* the engine's own view (SCR_UpdateScreen) checks against its depth again */
 	scr_viewsize.value = viewsize;

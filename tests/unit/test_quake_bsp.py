@@ -126,45 +126,6 @@ class QuakeBspTest(unittest.TestCase):
             self.assertIsNone(q.read_pak(p, "nope"))
 
 
-def _native_tool():
-    """idb_qbsp: из IDB_QBSP или собранный cc из hosts/quake/tools (нет компилятора — тест пропускается)."""
-    import shutil
-    import subprocess
-    exe = os.environ.get("IDB_QBSP", "")
-    if exe and os.path.isfile(exe):
-        return exe
-    cc = shutil.which("cc") or shutil.which("gcc") or shutil.which("clang")
-    src = os.path.join(os.path.dirname(__file__), "..", "..", "hosts", "quake", "tools", "idb_qbsp.c")
-    if not cc or not os.path.isfile(src) or os.name == "nt":
-        return ""
-    exe = os.path.join(tempfile.gettempdir(), "idb_qbsp_test")
-    r = subprocess.run([cc, "-O2", "-o", exe, src, "-lm", "-lpthread"], capture_output=True)
-    return exe if r.returncode == 0 else ""
-
-
-class QuakeNativeTest(unittest.TestCase):
-    def test_native_matches_limits_and_loads(self):
-        exe = _native_tool()
-        if not exe:
-            self.skipTest("no idb_qbsp and no C compiler")
-        room = box((-512, -512, 0), (512, 512, 300), True)
-        pillar = box((-40, -40, 0), (40, 40, 200), False)
-        tris = np.concatenate([room, pillar])
-        uv = tris[:, :, :2] / 128.0
-        mats = np.array([0] * len(room) + [1] * len(pillar))
-        tex = np.full((64, 64, 3), 180, np.uint8)
-        m = [q.Material("wall", rgb=tex, size0=(64, 64)), q.Material("pillar", color=(0.8, 0.2, 0.1))]
-        with tempfile.TemporaryDirectory() as d:
-            b = q.build_native(exe, d, tris, uv, mats, m, palette(),
-                               lights=[q.Light("point", origin=(-300, -300, 200), light=600),
-                                       q.Light("sun", direction=(0.3, 0.2, -1), value=100)], ambient=8)
-        st = q.check(b.data, q.Limits(bsp2=True))
-        self.assertEqual(st["textures"], 2)
-        self.assertGreaterEqual(st["faces"], len(tris))
-        lo, ln = struct.unpack_from("<ii", b.data, 4 + 8 * 8)
-        self.assertGreater(np.frombuffer(b.data, np.uint8, ln, lo).max(), 100)
-
-
 class QuakeHostCommandTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -189,21 +150,12 @@ class QuakeHostCommandTest(unittest.TestCase):
         # карту грузит мост, мимо файловой системы игры: pak0.pak хватит
         args, _, _ = session.host_command(self.cfg, 47200)
         self.assertEqual(args[-1], "+idb_pump")
-        self.assertEqual(args[args.index("-heapsize") + 1], "262144")      # не PE: как 32-битный
+        self.assertEqual(args[args.index("-heapsize") + 1], "262144")
 
-    def test_x64_host_gets_large_heap(self):
-        import struct
-        exe = self.cfg.exe
-        head = bytearray(512)
-        head[0:2] = b"MZ"
-        struct.pack_into("<I", head, 0x3C, 0x80)
-        head[0x80:0x84] = b"PE\0\0"
-        struct.pack_into("<H", head, 0x84, 0x8664)
-        with open(exe, "wb") as f:
-            f.write(head)
+    def test_original_limits(self):
+        # рендер — оригинальный WinQuake: поверхностей в кадре не больше 65535 (edge_t.surfs — 16 бит)
         args, _, _ = session.host_command(self.cfg, 47200)
-        self.assertEqual(session.exe_bits(exe), 64)
-        self.assertEqual(args[args.index("+r_maxsurfs") + 1], "6000000")
+        self.assertEqual(args[args.index("+r_maxsurfs") + 1], "65535")
 
     def test_registered(self):
         open(os.path.join(self.game, "id1", "pak1.pak"), "wb").close()
