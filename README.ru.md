@@ -24,6 +24,29 @@ Blender отдаёт сцену (камеру, меши, материалы, л�
 Экспонаты-карты (Quake, Quake 2, idTech 3) получают сцену картой, которую строит аддон (BSP29, BSP38, BSP46/47),
 со светом, запечённым аддоном в лайтмапы, — как это делали инструменты карт игры.
 
+## Скриншоты
+
+Фрагмент сцены Bistro, кадр собственного рендера каждой игры:
+
+| Doom 3 | Doom 3 BFG Edition (GLSL) |
+|---|---|
+| ![Doom 3](_example/doom3.png) | ![Doom 3 BFG](_example/doom3BFG.png) |
+
+Тестовая комната `tools/f12.py` (пол и стены в клетку, два куба, Сюзанна, сфера, одна лампа) — одна и та же
+сцена в каждом экспонате-карте:
+
+| Quake | Quake 2 | Quake III Arena |
+|---|---|---|
+| ![Quake](_example/quake.png) | ![Quake 2](_example/quake2.png) | ![Quake III Arena](_example/quake3.png) |
+
+| Return to Castle Wolfenstein | Wolfenstein: Enemy Territory | |
+|---|---|---|
+| ![RTCW](_example/rtcw.png) | ![Enemy Territory](_example/et.png) | |
+
+Quake — палитра 256 цветов и одноцветный свет; Quake 2 — цветные лайтмапы, текстуры в палитре игры; idTech 3 —
+лайтмапы на плоских гранях, свет в вершинах у гладких мешей. Текстуры RTCW и ET размывает сам движок (`r_rmse`:
+текстуры из плоских цветов уменьшаются).
+
 ## Что умеет аддон
 
 - Расширение Blender 4.2+ с движком рендера **idTech (museum)**: вьюпорт в режиме Rendered и F12 показывают кадры движка.

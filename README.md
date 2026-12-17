@@ -24,6 +24,29 @@ supports, Quake to BFG: [doc/support.md](doc/support.md) (Russian). Example fram
 The map exhibits (Quake, Quake 2, idTech 3) take the scene as a map the add-on builds (BSP29, BSP38, BSP46/47) with
 lightmaps baked by the add-on, the way the game's map tools did.
 
+## Screenshots
+
+A part of the Bistro scene, the frame of each game's own renderer:
+
+| Doom 3 | Doom 3 BFG Edition (GLSL) |
+|---|---|
+| ![Doom 3](_example/doom3.png) | ![Doom 3 BFG](_example/doom3BFG.png) |
+
+The test room of `tools/f12.py` (checker floor and walls, two cubes, Suzanne, a sphere, one lamp),
+the same scene in each map exhibit:
+
+| Quake | Quake 2 | Quake III Arena |
+|---|---|---|
+| ![Quake](_example/quake.png) | ![Quake 2](_example/quake2.png) | ![Quake III Arena](_example/quake3.png) |
+
+| Return to Castle Wolfenstein | Wolfenstein: Enemy Territory | |
+|---|---|---|
+| ![RTCW](_example/rtcw.png) | ![Enemy Territory](_example/et.png) | |
+
+Quake: 256-colour palette and monochrome light; Quake 2: coloured lightmaps, textures in the game's palette;
+idTech 3: lightmaps on flat faces, vertex light on smooth meshes. RTCW and ET textures are blurred by the engine
+itself (`r_rmse`: flat-colour textures are downsized).
+
 ## What the add-on does
 
 - A Blender 4.2+ extension with the render engine **idTech (museum)**: Rendered viewport and F12 show engine frames.
